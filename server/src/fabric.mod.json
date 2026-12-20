@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1, "id": "cemvoice", "version": "0.1.0",
+  "name": "Cem Proximity Voice", "environment": "server",
+  "description": "Connects Simple Voice Chat to the paired Cem host. Included with Cem Server.",
+  "license": "MIT",
+  "authors": ["Cem contributors"],
+  "contact": {
+    "homepage": "https://github.com/MalachyFox/Cem",
+    "sources": "https://github.com/MalachyFox/Cem",
+    "issues": "https://github.com/MalachyFox/Cem/issues"
+  },
+  "entrypoints": {"voicechat": ["cem.CemVoice"]},
+  "depends": {"fabricloader": ">=0.17.2", "minecraft": ["1.21.10","26.1.2","26.4.1"], "voicechat": "*"}
+}

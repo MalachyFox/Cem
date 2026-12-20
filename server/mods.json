@@ -1,0 +1,64 @@
+{
+  "26.4.1": {
+    "fabric-api": {
+      "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/ePTbzLyF/fabric-api-0.170.0%2B26.4.1.jar",
+      "hash": "578441b06a128316751ee0747384d63dafac2d9af04d512ddce71fca07d23c704e457203760b9e35401e448f59962ad1899cd5edc580e1c207190e3f27c5baa9"
+    },
+    "viabackwards": {
+      "url": "https://cdn.modrinth.com/data/NpvuJQoq/versions/dEwi3U1a/ViaBackwards-5.13.2.jar",
+      "hash": "6ac2e023ece0e9b2d4a5400fe2ca48a899a5049b5a446e2bdcc0b4e3b9d5f7167b47e546f5ca755e54dbb3ae1265ecf85f75350c5da915bd7ff38fde3749c33b"
+    },
+    "fabricproxy-lite": {
+      "url": "https://cdn.modrinth.com/data/8dI2tmqs/versions/ghr5GlmJ/FabricProxy-Lite-2.13.0.jar",
+      "hash": "51877b4c19e6fad1054ed16e6e81d849714da7d829b0a294c8cf8409842b92642635ddd448000d2c9b3d2c843b7b552b27be223fa61ad41b0f3a99c76932fb0e"
+    },
+    "simple-voice-chat": {
+      "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/yAnufIxa/voicechat-fabric-2.6.28%2B26.4.1.jar",
+      "hash": "9abed9c7875b636b2d5876b2dd858037364cf55c85f1ef937e23596f582c0aa19f8f8cbe76923b594d52ce447547d79886846451ac4fc3e21ac450389d3ca1ac"
+    },
+    "viaversion": {
+      "url": "https://cdn.modrinth.com/data/P1OZGk5p/versions/aVsrHTI7/ViaVersion-5.13.3-SNAPSHOT.jar",
+      "hash": "47195a777f1e7cd2bf54a1ca68a4b3b3176e01b67cf2f9be1b72d71a4917b495dbf31ce62a5c414e704481094a495d59af88099713abf7bb7b695341badc1043"
+    },
+    "loader": {
+      "url": "https://meta.fabricmc.net/v2/versions/loader/26.4.1/0.20.1/2.0.1/server/jar",
+      "hash": "4915a5af8af1ee618b7a7efc7d8cb9fb123fa1675e5cc77faea2876d362903ed"
+    }
+  },
+  "1.21.10": {
+    "fabric-api": {
+      "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/tV4Gc0Zo/fabric-api-0.138.4%2B1.21.10.jar",
+      "hash": "5e64c53391dfd1c059777d671c52be17a4e27a29d9bd7340ea9e3f55ce7a770b38db0a15e0966e981ee8c1b9372fb89543a278521624689268acebb85bd5c6e9"
+    },
+    "fabricproxy-lite": {
+      "url": "https://cdn.modrinth.com/data/8dI2tmqs/versions/nR8AIdvx/FabricProxy-Lite-2.11.0.jar",
+      "hash": "c2e1d9279f6f19a561f934b846540b28a033586b4b419b9c1aa27ac43ffc8fad2ce60e212a15406e5fa3907ff5ecbe5af7a5edb183a9ee6737a41e464aec1375"
+    },
+    "simple-voice-chat": {
+      "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/DJa09Bon/voicechat-fabric-1.21.10-2.6.28.jar",
+      "hash": "1eca68b42b0923ed52ef2b60a964f5a892a2aa11666606119f2b703593f276379ce19cae37823edc8b0e4da2f9a3fc684b5d77049d56878f7876137830363dd5"
+    },
+    "loader": {
+      "url": "https://meta.fabricmc.net/v2/versions/loader/1.21.10/0.20.1/2.0.1/server/jar",
+      "hash": "e2e971b14ffe7a9dd81bd7f61b46eb558cb097b4c08202d5843ebf89399d0eed"
+    }
+  },
+  "26.1.2": {
+    "fabric-api": {
+      "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/eWibLX0f/fabric-api-0.155.5%2B26.1.2.jar",
+      "hash": "297dca1f8aa84856cf828704da4507c538d2d81242b28ccac75729de72a4fcbd0bde724e8909d4fb95b47311a17fa391d1e81112594af25bfa1093801c78a6ff"
+    },
+    "fabricproxy-lite": {
+      "url": "https://cdn.modrinth.com/data/8dI2tmqs/versions/CsEpiziv/FabricProxy-Lite-2.12.0.jar",
+      "hash": "b479c3ed1fe83929cad40e5c925ae2702da879b88a0271a24266cd21ecc037953f347cbe61ac7b7334e087544ee2ce5bf1f041fc3e64f50474404ad564c146f7"
+    },
+    "simple-voice-chat": {
+      "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/9lI4aQ4y/voicechat-fabric-2.6.28%2B26.1.2.jar",
+      "hash": "c769155b45c9ecf0dd1b635100eb4573d7de31d7d0df43c04d7feaba43afe4a8544166f326a09e324786e715c2684f47e2d227ba6aa294b31bbbf6fd1465c8cd"
+    },
+    "loader": {
+      "url": "https://meta.fabricmc.net/v2/versions/loader/26.1.2/0.20.1/2.0.1/server/jar",
+      "hash": "93a71a98c1290b6b4a523b80534358cf1201fa21b1152bc6020057b008b29e2d"
+    }
+  }
+}

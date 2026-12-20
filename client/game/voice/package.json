@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "phonemizer": "1.2.1",
+    "sherpa-onnx-node": "2.0.4",
+    "sherpa-onnx-win-x64": "2.0.4"
+  }
+}

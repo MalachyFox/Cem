@@ -1,0 +1,19 @@
+package garden;
+
+import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.event.connection.LoginEvent;
+import com.velocitypowered.api.event.ResultedEvent.ComponentResult;
+import net.kyori.adventure.text.Component;
+
+// Installed only on the loopback companion adapter. The host uses local IPC or SSH.
+// The public proxy always requires a signed-in account and reserves Cem.
+public final class CompanionGate {
+    @Subscribe public void login(LoginEvent event){
+        var p=event.getPlayer();
+        String key=System.getenv("CEM_LINK");
+        String host=p.getVirtualHost().map(a->a.getHostString()).orElse("");
+        if(key==null || !key.matches("[0-9a-f]{48}") || !host.equals(key+".invalid") ||
+           !p.getRemoteAddress().getAddress().isLoopbackAddress() || !p.getUsername().equals("Cem"))
+            event.setResult(ComponentResult.denied(Component.text("Reserved connection.")));
+    }
+}

@@ -1,0 +1,7 @@
+{
+    "voice": "George",
+    "speechDetection": true,
+    "noiseSuppression": "balanced",
+    "speechThreshold": 0.7,
+    "keepModelsWarm": true
+}
