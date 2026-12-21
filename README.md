@@ -2,6 +2,8 @@
 
 **A Minecraft Java teammate you can talk to.** Ask Cem to gather wood while you scout a place to build. He can talk back over proximity voice, follow you into the hills, write his own in-game scripts and remember what you started together.
 
+**[Watch Cem play Minecraft on YouTube (4:08)](https://youtu.be/HZbnopC9bQ4)**
+
 [Download the server](https://github.com/MalachyFox/Cem/releases/download/v0.1.0-alpha.1/Cem-Server.zip)  ·  [Download the Windows host](https://github.com/MalachyFox/Cem/releases/download/v0.1.0-alpha.1/Cem-Host-Windows.zip)  ·  [Alpha release and checksums](https://github.com/MalachyFox/Cem/releases/tag/v0.1.0-alpha.1)
 
 | Who | What to install |
