@@ -37,7 +37,8 @@ async function setup(){
             if(!version)throw Error('Please choose 1, 2 or 3.');
             const voice=!/^n(o)?$/i.test((await rl.question('Include Simple Voice Chat for proximity speech? [Y/n]  ')).trim());
             const network=/^y(es)?$/i.test((await rl.question('Accept players from the network on port 25565? Default is this PC only. [y/N]  ')).trim());
-            settings={version,voice,network};
+            const companions=Number((await rl.question('How many companions should play together? Each uses a separate Codex thread (1-4) [1]  ')).trim()||'1');
+            settings={version,voice,network,companions};
         }
         if(!fs.existsSync(path.join(root,'game/eula.txt'))||!/^eula=true\s*$/m.test(fs.readFileSync(path.join(root,'game/eula.txt'),'utf8'))){
             console.log('Read the Minecraft EULA at https://www.minecraft.net/eula');

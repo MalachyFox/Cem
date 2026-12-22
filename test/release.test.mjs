@@ -35,16 +35,16 @@ for(const version of versions)for(const voice of [true,false])test(version+' pai
     const {pair}=configure(dir);
     assert.equal(JSON.parse(read('game/whitelist.json'))[0].uuid,cemId());
     assert.match(read('public/velocity.toml'),/^online-mode = true$/m);
-    assert.match(read('npc/velocity.toml'),/^bind = "127.0.0.1:55919"$/m);
+    assert.match(read('npc/velocity.toml'),/^bind = "127.0.0.1:45919"$/m);
     assert.match(read('game/server.properties'),/^server-ip=127.0.0.1$/m);
     assert.match(read('game/server.properties'),/^white-list=true$/m);
     assert.equal(fs.existsSync(path.join(dir,'game/mods/CemVoice.jar')),voice);
     const user={pair,player:'TestHost',remote:'',speech:voice?'cuda':'off'};
     const env=gameEnv(user,'codex.exe','worlds');
     assert.equal(env.CEM_PROTOCOL,version==='1.21.10'?'1.21.9':'26.1');
-    assert.equal(env.CEM_MC_PORT,'55919');
+    assert.equal(env.CEM_MC_PORT,'45919');
     assert.equal(!!env.CEM_VOICE_KEY,voice);
-    assert.equal(gameEnv({...user,remote:'user@host'},'codex.exe','worlds').CEM_MC_PORT,'55917');
+    assert.equal(gameEnv({...user,remote:'user@host'},'codex.exe','worlds').CEM_MC_PORT,'45917');
     for(const remote of ['-oProxyCommand','ssh user@host','a && b','a\nx'])assert.throws(()=>preferences({...user,remote}));
     assert.throws(()=>preferences({...user,pair:{...pair,id:'../outside'}}));
     assert.throws(()=>preferences({...user,player:'CEM'}));
@@ -77,4 +77,20 @@ test('camera produces a view without redistributing game textures',async()=>{
     const [r]=await once(worker,'message');
     assert.equal(Buffer.from(r.png).subarray(1,4).toString(),'PNG');
     assert.equal(r.surfaces[0].name,'oak_planks');
+});
+
+test('only configured companions are reserved, with explicit opt-in to hidden scans',t=>{
+    const dir=instance(t,{version:'1.21.10',voice:true,companions:2});
+    const {pair}=configure(dir);
+    const list=JSON.parse(fs.readFileSync(path.join(dir,'game/whitelist.json'),'utf8'));
+    assert.deepEqual(list,[{name:'Cem',uuid:cemId()},{name:'Cem2',uuid:cemId('Cem2')}]);
+    assert.notEqual(list[0].uuid,list[1].uuid);
+    const user={pair,player:'Scout',remote:'',speech:'off'};
+    const env=gameEnv(user,'codex.exe','worlds');
+    assert.equal(env.CEM_COUNT,'2');
+    assert.equal(env.CEM_ALLOW_XRAY,'false');
+    assert.equal(gameEnv({...user,allow_xray:true},'codex.exe','worlds').CEM_ALLOW_XRAY,'true');
+    assert.throws(()=>preferences({...user,allow_xray:'true'}));
+    assert.throws(()=>preferences({...user,player:'cEm2'}));
+    assert.equal(preferences({...user,player:'Cem3'}).player,'Cem3');
 });

@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {toolsPipe} from './bridge.mjs';
 import {selectModel} from './account.mjs';
 
-export function threadClient({exe,cwd,env,model,disabled,instructions,playerContext,filename,tools,hearing,state,alerts,launch=spawn}){
+export function threadClient({exe,cwd,env,model,disabled,instructions,playerContext,filename,tools,hearing,state,alerts,onUsage,onAutomatic,launch=spawn}){
     let effort,child,threadId,pending=0,turn,booting,closed=false;
     const requests=new Map(),queue=[];
     function heard(via){
@@ -97,7 +97,16 @@ export function threadClient({exe,cwd,env,model,disabled,instructions,playerCont
         if(!turn.cancelled&&p.turnId&&msg.method.startsWith('item/')){
             turn.progress=Date.now();
         }
-        if(msg.method==='item/completed'&&p.item.type==='contextCompaction')turn.compacted=true;
+        if(msg.method==='thread/tokenUsage/updated'&&turn.job.kind!=='compact'&&!turn.cancelled){
+            onUsage?.(p.tokenUsage);
+        }
+        if(msg.method==='item/completed'&&p.item.type==='contextCompaction'){
+            turn.compacted=true;
+            if(turn.job.kind!=='compact'){
+                console.log('CEM_COMPACT automatic');
+                onAutomatic?.();
+            }
+        }
         if(msg.method!=='turn/completed'||p.turn.id!==turn.id)return;
         const t=turn;turn=null;clearInterval(t.timer);
         const job=t.job;
@@ -139,13 +148,29 @@ export function threadClient({exe,cwd,env,model,disabled,instructions,playerCont
         const params={model,cwd,sandbox:'read-only',approvalPolicy:'never',useSearchMcp:false,
             developerInstructions:instructions,config:{model_reasoning_effort:effort,web_search:'disabled',project_doc_max_bytes:0}};
         if(saved&&!/^[a-f0-9-]{36}$/i.test(saved))throw Error('Invalid Minecraft thread record');
-        const result=saved?await request('thread/resume',{...params,threadId:saved,excludeTurns:true}):
-            await request('thread/start',{...params,ephemeral:false,allowProviderModelFallback:false});
+        let result,forked=false;
+        if(saved){
+            try{
+                result=await request('thread/resume',{...params,threadId:saved,excludeTurns:true});
+            }catch(e){
+                // One explicitly requested recovery for a matching saved session. Never take over another writer.
+                if(saved!==process.env.CEM_RECOVER_LOCKED_THREAD||!e.message.includes('already has an active writer'))throw e;
+                result=await request('thread/fork',{...params,threadId:saved,ephemeral:false,excludeTurns:true});
+                forked=true;
+            }
+        }else result=await request('thread/start',{...params,ephemeral:false,allowProviderModelFallback:false});
         if(result.model!==model||result.approvalPolicy!=='never'||result.sandbox?.type!=='readOnly')throw Error('Unexpected Codex thread settings: '+JSON.stringify([result.model,result.approvalPolicy,result.sandbox?.type]));
         threadId=result.thread.id;
-        if(saved&&threadId!==saved)throw Error('Unexpected resume identity');
+        if(forked){
+            if(threadId===saved||!/^[a-f0-9-]{36}$/i.test(threadId))throw Error('Unexpected recovery identity');
+            if(JSON.parse(fs.readFileSync(filename,'utf8')).threadId!==saved)throw Error('Session changed during recovery');
+            const tmp=filename+'.'+threadId+'.tmp';
+            fs.copyFileSync(filename,filename+'.before-'+threadId,fs.constants.COPYFILE_EXCL);
+            fs.writeFileSync(tmp,JSON.stringify({threadId}),{flag:'wx'});
+            fs.renameSync(tmp,filename);
+        }else if(saved&&threadId!==saved)throw Error('Unexpected resume identity');
         if(!saved)fs.writeFileSync(filename,JSON.stringify({threadId}),{flag:'wx'});
-        console.log('CEM_THREAD',model,saved?'resumed':'created','threadEffort='+result.reasoningEffort,'turnEffort='+effort);
+        console.log('CEM_THREAD',model,forked?'forked':saved?'resumed':'created','threadEffort='+result.reasoningEffort,'turnEffort='+effort);
     }
     async function start(){
         if(closed)throw Error('Thread closed');

@@ -1,4 +1,5 @@
 // Minecraft mechanics only. All decisions and conversation go through the Cem thread.
+import {namesFor} from '../options.mjs';
 import {initBot, useVersion} from './src/utils/mcdata.js';
 import {watchAggro} from './src/agent/library/mobs.js';
 import {installReflexes} from './src/agent/reflexes.js';
@@ -6,13 +7,14 @@ import {initModes} from './src/agent/modes.js';
 import {ActionManager} from './src/agent/action_manager.js';
 import {setSettings} from './src/agent/settings.js';
 
-export function connect(version, port) {
+export function connect(version, port, name='Cem') {
+    if(!namesFor(4).includes(name))throw Error('Invalid companion name');
     setSettings({host:'127.0.0.1',port,auth:'offline',minecraft_version:version,
         bot_view_distance:8,narrate_behavior:false});
     useVersion(version);
-    const bot=initBot('Cem');
+    const bot=initBot(name);
     const agent={
-        name:'Cem',bot,
+        name,bot,
         prompter:{getInitModes:()=>null},self_prompter:{isActive:()=>false},
         history:{add:(_,s)=>console.warn(s)},
         isIdle(){return !this.actions.executing&&!this.actions.waiting;},
@@ -47,6 +49,6 @@ export function connect(version, port) {
         },300);
         bot.once('end',()=>clearInterval(loop));
     });
-    bot.once('end',()=>{clearTimeout(timeout);console.log('Cem disconnected.');});
+    bot.once('end',()=>{clearTimeout(timeout);console.log(name+' disconnected.');});
     return agent;
 }

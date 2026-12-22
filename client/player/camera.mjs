@@ -1,3 +1,4 @@
+import {absorb,sightRevision} from './perception.mjs';
 import {Worker} from 'node:worker_threads';
 import {setImmediate as yieldTick} from 'node:timers/promises';
 
@@ -9,6 +10,7 @@ export function camera(bot){
     async function capture(){
         const entity=bot.entity,position=entity.position.clone(),at=Date.now(),dimension=bot.game.dimension;
         const {yaw,pitch}=entity,eye=position.offset(0,entity.eyeHeight||1.62,0);
+        const revision=sightRevision(bot);
         const r=40,h=28,w=2*r+1,depth=2*h+1;
         const base=eye.floored().offset(-r,-h,-r);
         const ids=new Uint16Array(w*w*depth);
@@ -36,7 +38,7 @@ export function camera(bot){
                         else{
                             const block=chunk.getBlock(p);
                             const shapes=block.shapes?.map(box=>box.map(n=>Math.min(1,Math.max(0,n))));
-                            index=palette.push({name:b.name,shapes,solid:b.boundingBox==='block'})-1;
+                            index=palette.push({state,name:b.name,shapes,solid:b.boundingBox==='block'})-1;
                         }
                         lookup.set(state,index);
                     }
@@ -54,6 +56,7 @@ export function camera(bot){
             renderer.once('exit',()=>{clearTimeout(timer);reject(Error('Camera stopped'));});
         });
         console.log('CEM_POV',Date.now()-at+'ms',result.visible.length,'visible entities');
+        absorb(bot,{indices:result.indices,base,w,depth,dimension,at,palette,revision});
         const hit=result.centerHit;
         if(hit){hit.x+=base.x;hit.y+=base.y;hit.z+=base.z;}
         return {png:Buffer.from(result.png),data:{capturedAt:at,position,dimension,yaw,pitch,visible:result.visible,

@@ -4,7 +4,9 @@
 
 **[Watch Cem play Minecraft on YouTube (4:08)](https://youtu.be/HZbnopC9bQ4)**
 
-[Download the server](https://github.com/MalachyFox/Cem/releases/download/v0.1.0-alpha.1/Cem-Server.zip)  ·  [Download the Windows host](https://github.com/MalachyFox/Cem/releases/download/v0.1.0-alpha.1/Cem-Host-Windows.zip)  ·  [Alpha release and checksums](https://github.com/MalachyFox/Cem/releases/tag/v0.1.0-alpha.1)
+**Alpha 2** · [Download the server](https://github.com/MalachyFox/Cem/raw/v0.1.0-alpha.2/downloads/Cem-Server.zip) · [Download the Windows host](https://github.com/MalachyFox/Cem/raw/v0.1.0-alpha.2/downloads/Cem-Host-Windows.zip) · [SHA-256 checksums](https://github.com/MalachyFox/Cem/blob/v0.1.0-alpha.2/downloads/SHA256SUMS.txt)
+
+You can now put multiple Cems in one survival world. Start with one, or choose **2** to let Cem and Cem2 play together alongside friends. Each has a separate Codex thread, inventory, journal, scripts and memory of places. They can talk within earshot, use public chat at a distance and turn to face a listener while speaking.
 
 | Who | What to install |
 | --- | --- |
@@ -12,7 +14,7 @@
 | One host | **Cem Host** on Windows x64 with a ChatGPT sign-in for Codex. This can be the server PC. |
 | Friends | Minecraft Java on the same version, plus [Simple Voice Chat](https://modrinth.com/mod/simple-voice-chat) for voice. |
 
-Choose the two named ZIPs from the release. GitHub’s automatic source archives are for development. The host handles the speech models for the whole group.
+Use the two matching Alpha 2 downloads above. GitHub’s automatic source archives are for development. The host handles the speech models for the whole group.
 
 **AI disclosure.** Cem uses Codex for decisions, conversation and writing gameplay scripts. Much of Cem’s original code and documentation was generated with AI under human direction and tested during development. The Minecraft controls include adapted code from [Mindcraft](https://github.com/mindcraft-bots/mindcraft).
 
@@ -21,18 +23,18 @@ Choose the two named ZIPs from the release. GitHub’s automatic source archives
 ## 1  Set up the server
 
 1. Extract **Cem-Server.zip** into a new writable folder. Use a short path outside cloud sync. On Windows x64 open **Cem Server.cmd**. On Linux x64 or ARM64 run `sh start.sh` as an unprivileged user with curl, tar, xz and sha256sum available. Allow several GB for Java, game files and the world.
-2. Choose your Minecraft Java version. Leave proximity voice enabled if anyone wants to speak with Cem. Choose network access only when other computers should join. Read the [Minecraft EULA](https://www.minecraft.net/eula) and accept it only if authorized.
-3. Wait for **Ready**. The console starts a managed Fabric server, the player entrance and Cem’s private connection. It initially allows only Cem. Enter `whitelist add YourJavaName` in the **server console** for yourself and repeat for each friend. Check with `whitelist list`. Substitute real Java names.
+2. Choose your Minecraft Java version. Leave proximity voice enabled if anyone wants to speak with Cem. Choose network access only when other computers should join. Pick a companion count from 1 to 4. Each additional companion uses more of the host’s Codex allowance. Read the [Minecraft EULA](https://www.minecraft.net/eula) and accept it only if authorized.
+3. Wait for **Ready**. The console starts a managed Fabric server, the player entrance and Cem’s private connection. It initially allows only the configured companions. Enter `whitelist add YourJavaName` in the **server console** for yourself and repeat for each friend. Check with `whitelist list`. Substitute real Java names.
 4. Keep **data/Host.cem** private. Copy it to the PC that will run Cem. A remote server needs an SSH connection from that PC. Use a trusted transfer method such as SFTP. Never send the pairing file to players.
 
-A local player joins **localhost**. For friends, use the server address and port **25565**. The network option listens on all IPv4 interfaces. Your network must allow TCP 25565 for Minecraft and UDP 25565 for Simple Voice Chat if enabled. The installer leaves router and firewall rules alone. Keep ports 55916, 55918 and 55919 local to the server.
+A local player joins **localhost**. For friends, use the server address and port **25565**. The network option listens on all IPv4 interfaces. Your network must allow TCP 25565 for Minecraft and UDP 25565 for Simple Voice Chat if enabled. The installer leaves router and firewall rules alone. Keep 45916 through 45926 private. The host handles the necessary connections automatically.
 
 ## 2  Set up the host PC
 
 1. Install [Codex for Windows](https://openai.com/codex/) on Windows x64. [Sign in with ChatGPT](https://developers.openai.com/codex/auth/) using an account with Codex access. The host uses that sign-in and checks the available models. An API key cannot start Cem.
 2. Extract **Cem-Host-Windows.zip**. Copy **Host.cem** next to **Cem.cmd** and open **Cem.cmd**. Enter your exact Java name so Cem knows who can pause and resume him.
 3. If the server is on this PC, press Enter at the SSH question. For a remote server, enter a working Windows OpenSSH alias or `user@host`. Test the alias with `ssh your-alias` first. Use an SSH config alias for a custom port or identity file. The client forwards only Cem’s private connections through SSH.
-4. Choose the voice module. Setup downloads the selected components, checks file hashes and tests speech with a generated sentence. Wait for **Cem is ready**. Keep the host window open while playing.
+4. Choose the voice module and whether to allow hidden block scans. The default is off. Setup downloads the selected components, checks file hashes and tests speech with a generated sentence. Wait for **Cem is ready**. Keep the host window open while playing.
 
 | Selection | Download estimate for speech | What runs on the host |
 | --- | --- | --- |
@@ -41,6 +43,12 @@ A local player joins **localhost**. For friends, use the server address and port
 | Text only | None | The same Codex player with in-game text chat |
 
 Speech downloads are separate from the game and host dependencies. Windows voice uses .NET Framework 4 and the Windows x64 C++ runtime. Leave several GB free, especially with CUDA. To change modules run **setup.cmd** and then reopen **Cem.cmd**. Existing weights may remain on disk when you select text only.
+
+### What Cem can see
+
+Leave **allow_xray** off for survival. Cem can scan what he sees and remember previously seen blocks after they disappear from view. A remembered block might have changed. He can navigate to coordinates even if the destination is out of sight.
+
+For testing, enable **allow_xray** in **setup.cmd** or set `"allow_xray": true` in the host’s private `.cem/host.json` while stopped. Restart the host to apply it to all companions. Block surveys can then read hidden blocks in loaded chunks. This leaves the first-person view, crosshair, visible-block watches and interaction checks in place. Set it back to `false` to restore normal scans.
 
 ## 3  Join and play
 
@@ -56,7 +64,11 @@ Stand near Cem and ask him what he wants to build. Voice is positional within 24
 | Ctrl+C in the host window | Disconnect Cem while the world stays open |
 | `stop` in the server console | Save the world and stop all server components |
 
-Pausing work leaves communication connected. Close the host to stop listening and Codex activity. The host stores Cem’s journal, project state, scripts and thread reference in `.cem/worlds`, separately for each paired server. A server keeps the same identity if you replace only its world. Use a fresh server folder for a fresh Cem.
+With several companions, the host’s text controls apply to all of them. Address a particular companion by name in normal conversation. Voice is shared by one Windows host, with a separate in-game source per speaker. The other companions hear a line only when nearby. Each can choose when to respond.
+
+After sleeping, completing many turns or approaching the context limit, a companion can seek shelter, announce a memory break and leave a note for when play resumes. Automatic compaction can still happen first.
+
+Pausing work leaves communication connected. Close the host to stop listening and Codex activity. The host stores Cem’s journal, project state, scripts and thread reference in `.cem/worlds`, separately for each paired server and companion. A server keeps the same identity if you replace only its world. Use a fresh server folder for a fresh Cem.
 
 ## Versions
 
@@ -66,7 +78,13 @@ Pausing work leaves communication connected. Close the host to stop listening an
 | 26.1.2 | Uses Mineflayer’s 26.1 protocol. |
 | 26.4.1 | Experimental. Players connect natively. ViaVersion and ViaBackwards translate Cem’s connection. New blocks, items or actions may appear differently to him. |
 
-Use only matching clients and server mods. The installer pins its dependencies. It does not upgrade worlds automatically. The local checks cover joining, moving and opening the voice bridge. A compatibility check cannot establish every gameplay mechanic, remote network or microphone setup.
+Use only matching clients and server mods. The installer pins its dependencies. It does not upgrade worlds automatically. Two scripted companions joined each version in local tests covering movement, voice playback and the player roster. Three and four companions are experimental. A compatibility check cannot establish every gameplay mechanic, remote network or microphone setup.
+
+## Updating from Alpha 1
+
+Stop both programs and back up the server’s **data** folder and the host’s **.cem** folder. Extract the two new downloads separately. Copy **data** into the new server folder and **.cem** into the new host folder. Keep the same Minecraft version. Existing worlds default to one companion.
+
+To change the count, stop the server and set the top-level `"companions"` number in `data/instance.json` to 1, 2, 3 or 4. Add the field if missing. Start the updated server, copy the resulting **data/Host.cem** privately beside **Cem.cmd**, then run **setup.cmd** on the updated host. Decline the prompt to select a different file when it has already found that copy. Keep the previous folders until you verify the world and inventories. The internal ports changed in Alpha 2, so upgrade both sides together.
 
 ## Existing worlds and recovery
 

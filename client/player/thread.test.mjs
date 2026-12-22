@@ -9,7 +9,7 @@ import os from 'node:os';
 import {threadClient} from './thread.mjs';
 import {signals} from './signals.mjs';
 
-async function fixture(t){
+async function fixture(t,hooks={}){
     t.mock.timers.enable({apis:['setInterval','Date'],now:1000000});
     const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'cem-clock-')),filename=path.join(cwd,'thread.json');
     const model='gpt-6.3-astra',s={current:{running:null}},sent=[];
@@ -36,13 +36,13 @@ async function fixture(t){
         if(method==='turn/start')emit('turn/started',result);
     });
     const alerts=signals();
-    const client=threadClient({exe:'test',cwd,env:{CODEX_HOME:cwd},model,disabled:[],filename,tools:{specs:[]},hearing,alerts,state:()=>s,launch:()=>proc,playerContext:'Current controls'});
+    const client=threadClient({exe:'test',cwd,env:{CODEX_HOME:cwd},model,disabled:[],filename,tools:{specs:[]},hearing,alerts,state:()=>s,launch:()=>proc,playerContext:'Current controls',...hooks});
     t.after(async()=>{await client.close();if(fs.existsSync(filename))fs.unlinkSync(filename);fs.rmdirSync(cwd);});
     await client.start();
     const done=client.submit('planner',{});
     await flush();
     assert.deepEqual(controls,{cem_controls:{kind:'application',value:'Current controls'}});
-    return {client,done,finish,s,proc,sent,heartbeat,alerts,sound:()=>{sounds=[{sound:'block.chest.open'}];},advance:n=>t.mock.timers.tick(n)};
+    return {client,done,finish,s,proc,sent,heartbeat,alerts,emit,sound:()=>{sounds=[{sound:'block.chest.open'}];},advance:n=>t.mock.timers.tick(n)};
 }
 test('ambient noise cannot redirect a turn, job completion arrives once without a poll',async t=>{
     const f=await fixture(t);
@@ -121,4 +121,17 @@ test('voice and chat stream in order with no attention flags, including unaddres
     assert.equal(f.sent.at(-1).event_id,f.sent[3].event_id);
     assert.equal(f.sent.at(-1).party,undefined);
     f.finish();await Promise.all([f.done,...done]);
+});
+
+test('live context reports and automatic compaction reach the active companion only',async t=>{
+    const usage=[];let automatic=0;
+    const f=await fixture(t,{onUsage:u=>usage.push(u),onAutomatic:()=>automatic++});
+    const tokenUsage={last:{totalTokens:80000},modelContextWindow:100000};
+    f.emit('thread/tokenUsage/updated',{threadId:'other',tokenUsage});
+    f.emit('thread/tokenUsage/updated',{tokenUsage});
+    f.emit('item/completed',{item:{type:'contextCompaction'}});
+    await flush();
+    assert.deepEqual(usage,[tokenUsage]);
+    assert.equal(automatic,1);
+    f.finish();await f.done;
 });

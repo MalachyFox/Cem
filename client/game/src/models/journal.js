@@ -10,12 +10,16 @@ export function journal(dir){
         fs.renameSync(file+'.tmp',file);
     }
     async function consolidate(trigger){
-        if(!compact||busy||!state.decisions||Date.now()<retryAfter)return;
+        // One turn can span hundreds of tool calls, even across a night.
+        if(!compact||busy||Date.now()<retryAfter)return;
         busy=true;
         try{
             const n=state.decisions;
-            if(await compact()){
+            state.pendingBreak=trigger;
+            save();
+            if(await compact(trigger)){
                 state.decisions=Math.max(0,state.decisions-n);
+                delete state.pendingBreak;
                 state.lastCompaction={trigger,time:new Date().toISOString()};
                 save();console.log('CEM_COMPACT',trigger);
             }
@@ -24,6 +28,7 @@ export function journal(dir){
     }
     function attach(bot,fn){
         compact=fn;
+        if(state.pendingBreak)void consolidate(state.pendingBreak);
         bot.on('sleep',()=>{sleeping={day:bot.time.day,night:bot.time.timeOfDay>=12500};});
         bot.on('wake',()=>{
             const before=sleeping;sleeping=null;
@@ -58,5 +63,11 @@ export function journal(dir){
         return Object.fromEntries(entries.sort((a,b)=>score(b)-score(a)||b[1].updated-a[1].updated)
             .slice(0,20).map(([key,e])=>[key,e.fact]));
     }
-    return {attach,record,recall};
+    function usage(report){
+        // The cumulative session total counts the same context many times.
+        const used=report?.last?.totalTokens,limit=report?.modelContextWindow;
+        if(Number.isSafeInteger(used)&&Number.isSafeInteger(limit)&&limit>0&&used>=0.75*limit)
+            void consolidate('context');
+    }
+    return {attach,record,recall,usage};
 }

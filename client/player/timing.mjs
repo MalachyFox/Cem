@@ -1,3 +1,4 @@
+import {freshAt} from './perception.mjs';
 import {setTimeout as sleep} from 'node:timers/promises';
 export async function glide(bot){
     const me=bot.entity,gear=bot.inventory.slots[bot.getEquipmentDestSlot('torso')];
@@ -53,7 +54,7 @@ export function nextEvent(bot,events,target,timeout){
         for(const type of new Set(events)){
             const fn=(e,second,third)=>{
                 if(type==='inventory')return done({type,slot:e,name:third?.name,count:third?.count});
-                if(type==='block')return done({type,position:second?.position,name:second?.name});
+                if(type==='block'){const seen=freshAt(bot,second?.position);if(!seen)return;return done({type,position:seen.position,name:seen.name});}
                 if(type==='sound')return done({type,name:e,position:second});
                 if(type==='health')return done({type,health:bot.health,food:bot.food});
                 if(type==='window')return done({type,screen:e?.type});

@@ -22,7 +22,7 @@ export async function say(agent, message) {
 // the order of this list matters! first modes will be prioritized
 // while update functions are async, they should *not* be awaited longer than ~100ms as it will block the update loop
 // to perform longer actions, use the execute function which won't block the update loop
-const modes_list = [
+const createModes = () => [
     {
         name: 'self_preservation',
         description: 'Respond to drowning, burning, and damage at low health, and get away from enemies the bot should not fight. Interrupts all actions.',
@@ -523,129 +523,131 @@ export async function execute(mode, agent, func, timeout=-1) {
     }
 }
 
-let _agent = null;
-const modes_map = {};
-for (let mode of modes_list) {
-    modes_map[mode.name] = mode;
-}
-
-class ModeController {
-    /*
-    SECURITY WARNING:
-    ModesController must be reference isolated. Do not store references to external objects like `agent`.
-    This object is accessible by LLM generated code, so any stored references are also accessible.
-    This can be used to expose sensitive information by malicious prompters.
-    */
-    constructor() {
-        this.behavior_log = '';
+export function initModes(agent) {
+    // Keep the agent private to its own mode controller. A second connection
+    // must never switch the first player's movement loop to a different bot.
+    const _agent = agent;
+    const modes_list = createModes();
+    const modes_map = {};
+    for (let mode of modes_list) {
+        modes_map[mode.name] = mode;
     }
 
-    exists(mode_name) {
-        return modes_map[mode_name] != null;
-    }
-
-    setOn(mode_name, on) {
-        modes_map[mode_name].on = on;
-    }
-
-    isOn(mode_name) {
-        return modes_map[mode_name].on;
-    }
-
-    isPaused(mode_name) {
-        return !!modes_map[mode_name].paused;
-    }
-
-    pause(mode_name) {
-        modes_map[mode_name].paused = true;
-    }
-
-    unpause(mode_name) {
-        const mode = modes_map[mode_name];
-        //if  unpause func is defined and mode is currently paused
-        if (mode.unpause && mode.paused) {
-            mode.unpause();
+    class ModeController {
+        /*
+        SECURITY WARNING:
+        ModesController must be reference isolated. Do not store references to external objects like `agent`.
+        This object is accessible by LLM generated code, so any stored references are also accessible.
+        This can be used to expose sensitive information by malicious prompters.
+        */
+        constructor() {
+            this.behavior_log = '';
         }
-        mode.paused = false;
-    }
 
-    unPauseAll() {
-        for (let mode of modes_list) {
-            if (mode.paused) console.log(`Unpausing mode ${mode.name}`);
-            this.unpause(mode.name);
+        exists(mode_name) {
+            return modes_map[mode_name] != null;
         }
-    }
 
-    getMiniDocs() { // no descriptions
-        let res = 'Agent Modes:';
-        for (let mode of modes_list) {
-            let on = mode.on ? 'ON' : 'OFF';
-            res += `\n- ${mode.name}(${on})`;
+        setOn(mode_name, on) {
+            modes_map[mode_name].on = on;
         }
-        return res;
-    }
 
-    // every mode as data, for the MindServer page
-    getList() {
-        return modes_list.map(mode => ({ name: mode.name, description: mode.description, on: !!mode.on }));
-    }
-
-    getDocs() {
-        let res = 'Agent Modes:';
-        for (let mode of modes_list) {
-            let on = mode.on ? 'ON' : 'OFF';
-            res += `\n- ${mode.name}(${on}): ${mode.description}`;
+        isOn(mode_name) {
+            return modes_map[mode_name].on;
         }
-        return res;
-    }
 
-    async update() {
-        // an action is about to take over. a mode that started now would stand in line behind it and interrupt it
-        // the moment it began, before it has a name, so the model would not be told. it can interrupt it once it runs
-        if (_agent.actions.waiting) return;
-        if (_agent.isIdle()) {
-            this.unPauseAll();
+        isPaused(mode_name) {
+            return !!modes_map[mode_name].paused;
         }
-        this.round = (this.round ?? 0) + 1;
-        for (let mode of modes_list) {
-            let interruptible = mode.interrupts.some(i => i === 'all') || mode.interrupts.some(i => i === _agent.actions.currentActionLabel);
-            if (mode.on && !mode.paused && !mode.active && (_agent.isIdle() || interruptible)) {
-                // a mode that throws is passed over this time: the ones after it still run
-                try {
-                    await mode.update(_agent);
-                } catch (err) {
-                    console.error(`Error in mode ${mode.name}:`, err);
+
+        pause(mode_name) {
+            modes_map[mode_name].paused = true;
+        }
+
+        unpause(mode_name) {
+            const mode = modes_map[mode_name];
+            //if  unpause func is defined and mode is currently paused
+            if (mode.unpause && mode.paused) {
+                mode.unpause();
+            }
+            mode.paused = false;
+        }
+
+        unPauseAll() {
+            for (let mode of modes_list) {
+                if (mode.paused) console.log(`Unpausing mode ${mode.name}`);
+                this.unpause(mode.name);
+            }
+        }
+
+        getMiniDocs() { // no descriptions
+            let res = 'Agent Modes:';
+            for (let mode of modes_list) {
+                let on = mode.on ? 'ON' : 'OFF';
+                res += `\n- ${mode.name}(${on})`;
+            }
+            return res;
+        }
+
+        // every mode as data, for the MindServer page
+        getList() {
+            return modes_list.map(mode => ({ name: mode.name, description: mode.description, on: !!mode.on }));
+        }
+
+        getDocs() {
+            let res = 'Agent Modes:';
+            for (let mode of modes_list) {
+                let on = mode.on ? 'ON' : 'OFF';
+                res += `\n- ${mode.name}(${on}): ${mode.description}`;
+            }
+            return res;
+        }
+
+        async update() {
+            // an action is about to take over. a mode that started now would stand in line behind it and interrupt it
+            // the moment it began, before it has a name, so the model would not be told. it can interrupt it once it runs
+            if (_agent.actions.waiting) return;
+            if (_agent.isIdle()) {
+                this.unPauseAll();
+            }
+            this.round = (this.round ?? 0) + 1;
+            for (let mode of modes_list) {
+                let interruptible = mode.interrupts.some(i => i === 'all') || mode.interrupts.some(i => i === _agent.actions.currentActionLabel);
+                if (mode.on && !mode.paused && !mode.active && (_agent.isIdle() || interruptible)) {
+                    // a mode that throws is passed over this time: the ones after it still run
+                    try {
+                        await mode.update(_agent);
+                    } catch (err) {
+                        console.error(`Error in mode ${mode.name}:`, err);
+                    }
+                }
+                if (mode.active) break;
+            }
+        }
+
+        flushBehaviorLog() {
+            const log = this.behavior_log;
+            this.behavior_log = '';
+            return log;
+        }
+
+        getJson() {
+            let res = {};
+            for (let mode of modes_list) {
+                res[mode.name] = mode.on;
+            }
+            return res;
+        }
+
+        loadJson(json) {
+            for (let mode of modes_list) {
+                if (json[mode.name] != undefined) {
+                    mode.on = json[mode.name];
                 }
             }
-            if (mode.active) break;
         }
     }
 
-    flushBehaviorLog() {
-        const log = this.behavior_log;
-        this.behavior_log = '';
-        return log;
-    }
-
-    getJson() {
-        let res = {};
-        for (let mode of modes_list) {
-            res[mode.name] = mode.on;
-        }
-        return res;
-    }
-
-    loadJson(json) {
-        for (let mode of modes_list) {
-            if (json[mode.name] != undefined) {
-                mode.on = json[mode.name];
-            }
-        }
-    }
-}
-
-export function initModes(agent) {
-    _agent = agent;
     // the mode controller is added to the bot object so it is accessible from anywhere the bot is used
     agent.bot.modes = new ModeController();
     let modes_json = agent.prompter.getInitModes();

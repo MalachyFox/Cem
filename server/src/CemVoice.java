@@ -18,6 +18,9 @@ public final class CemVoice implements VoicechatPlugin {
     private final ScheduledExecutorService clock=Executors.newSingleThreadScheduledExecutor(r->daemon(r,"Cem speech timer"));
     private final ExecutorService writer=Executors.newSingleThreadExecutor(r->daemon(r,"Cem audio output"));
     private UUID bot,talker,recipient;
+    private final List<CemVoice> others=new ArrayList<>();
+    private int port;
+    private boolean multi;
     private Map<UUID,String> speakers=Map.of();
     // Fabric 1.21.10 uses intermediary names. Newer releases use Mojang names.
     // Only the optional positions feed needs direct access to the game server.
@@ -88,18 +91,27 @@ public final class CemVoice implements VoicechatPlugin {
     }
     public String getPluginId(){return "cemvoice";}
     public void registerEvents(EventRegistration r){
-        r.registerEvent(VoicechatServerStartedEvent.class,e->start(e.getVoicechat()));
-        r.registerEvent(VoicechatServerStoppedEvent.class,e->shutdown());
-        r.registerEvent(MicrophonePacketEvent.class,this::microphone);
+        r.registerEvent(VoicechatServerStartedEvent.class,e->startAll(e.getVoicechat()));
+        r.registerEvent(VoicechatServerStoppedEvent.class,e->{shutdown();others.forEach(CemVoice::shutdown);});
+        r.registerEvent(MicrophonePacketEvent.class,e->{microphone(e);for(CemVoice v:others)v.microphone(e);});
         r.registerEvent(PlayerDisconnectedEvent.class,e->{
-            disconnected(e.getPlayerUuid());
+            disconnected(e.getPlayerUuid());for(CemVoice v:others)v.disconnected(e.getPlayerUuid());
         });
     }
-    private void start(VoicechatServerApi a){
+    private void startAll(VoicechatServerApi a){
+        int count=Integer.parseInt(System.getenv().getOrDefault("CEM_COUNT","1"));
+        for(int i=2;i<=count;i++){
+            CemVoice v=new CemVoice();
+            others.add(v);
+            v.start(a,"Cem"+i,45919+i,true);
+        }
+        start(a,"Cem",Integer.parseInt(System.getenv().getOrDefault("CEM_VOICE_PORT","45918")),count>1);
+    }
+    private void start(VoicechatServerApi a,String name,int localPort,boolean multi){
         String token=System.getenv("CEM_VOICE_KEY");
         if(token==null || !token.matches("[0-9a-f]{64}"))return;
         api=a;
-        bot=offline("Cem");
+        bot=offline(name);port=localPort;this.multi=multi;
         clock.scheduleWithFixedDelay(this::tick,100,100,TimeUnit.MILLISECONDS);
         daemon(()->serve(HexFormat.of().parseHex(token)),"Cem local voice").start();
     }
@@ -112,7 +124,6 @@ public final class CemVoice implements VoicechatPlugin {
     // 32 byte session secret, then big endian length and little endian PCM16 audio.
     // Negative frame lengths are controls. Only accept local connections.
     private void serve(byte[] key){
-        int port=Integer.parseInt(System.getenv("CEM_VOICE_PORT"));
         try(ServerSocket s=new ServerSocket(port,1,InetAddress.getByName("127.0.0.1"))){
             server=s;
             System.out.println("[CemVoice] Listening on 127.0.0.1:"+port);
@@ -278,6 +289,7 @@ public final class CemVoice implements VoicechatPlugin {
             }
         }});
         System.out.println("[CemVoice] Playing "+(bytes.length-16)/96+" ms");
+        if(multi)send(-9,null); // Forward a companion line only after its range check.
         p.startPlaying();
     }
 }

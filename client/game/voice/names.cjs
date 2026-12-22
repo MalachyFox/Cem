@@ -3,6 +3,7 @@ const phonemize=(...args)=>require('phonemizer').phonemize(...args);
 // The name is a single syllable: the initial consonant of chess + the vowel and m of them.
 // Give Kokoro the actual sounds so normal English spelling rules cannot turn the C into /s/ or /k/.
 async function spokenPhrases(text,language){
+    text=text.replace(/\bcem([234])\b/ig,(_,n)=>'Cem '+({2:'two',3:'three',4:'four'})[n]);
     if(!/\bcem\b/i.test(text))return phonemize(text,language);
     const parts=text.split(/(\bcem\b(?:['’]s\b)?)/i);
     const phrases=[''];

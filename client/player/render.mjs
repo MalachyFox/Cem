@@ -35,7 +35,7 @@ const mats=palette.map((v,i)=>{
 const sky=daylight?[150,195,248]:[25,34,66];
 const sin=Math.sin(yaw),cos=Math.cos(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
 const {x:X,y:Y,z:Z}=eye;
-const surfaceCounts=new Uint32Array(palette.length);
+const surfaceCounts=new Uint32Array(palette.length),seen=new Map();
 let centerHit=null;
 const byte=v=>Math.min(255,Math.max(0,v));
 function pixel(x,y,r,g,b){const i=y*(W*3+1)+x*3+1;pixels[i]=byte(r);pixels[i+1]=byte(g);pixels[i+2]=byte(b);}
@@ -59,7 +59,7 @@ function ray(px,py,u,v){
                 const tex=side===1?(dy<0?m.top:m.bottom):m.side;
                 const color=tex?tex[(Math.floor((side===0?c:a)*16)&15)+16*(Math.floor((side===1?c:-b)*16)&15)]:m.color;
                 if(color){
-                    surfaceCounts[id]++;
+                    surfaceCounts[id]++;seen.set((y*w+z)*w+x,id);
                     if(px===W/2&&py===H/2)centerHit={block:palette[id].name,distance:Math.round(hit*10)/10,x,y,z};
                     const fog=Math.min(.75,Math.max(0,(hit-18)/42)),shade=(daylight?1:.59)*(side===1?(dy<0?1:.57):side===0?.77:.9)*(1-fog);
                     pixel(px,py,(color>>16)*shade+sky[0]*fog,((color>>8)&255)*shade+sky[1]*fog,(color&255)*shade+sky[2]*fog);
@@ -86,4 +86,4 @@ for(const a of actors){
 }
 const surfaces=Array.from(surfaceCounts,(n,i)=>({name:palette[i]?.name,pixels:n}))
     .filter(b=>b.pixels>0).sort((a,b)=>b.pixels-a.pixels).slice(0,14);
-parentPort.postMessage({png:png(),visible,surfaces,centerHit});
+parentPort.postMessage({png:png(),visible,surfaces,centerHit,indices:[...seen]});

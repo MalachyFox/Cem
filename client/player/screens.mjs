@@ -1,10 +1,13 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {crc32,deflateSync} from 'node:zlib';
 const state=new WeakMap();
+// Script calls use a view of the player, but packets arrive on the original
+// player. The Minecraft connection is identical for the two handles.
+const session=bot=>state.get(bot._client);
 export function installScreens(bot){
-    if(state.has(bot)||!bot._client?.on)return;
+    if(!bot._client?.on||session(bot))return;
     const s={maps:new Map(),props:{}};
-    state.set(bot,s);
+    state.set(bot._client,s);
     bot._client.on('open_sign_entity',p=>{s.sign={...p,at:Date.now()};});
     bot._client.on('map',p=>{
         const id=p.itemDamage;
@@ -47,7 +50,7 @@ function picture({pixels,markers}){
 function heldMap(bot){
     if(bot.heldItem?.name!=='filled_map')throw Error('Hold a filled map first.');
     const id=bot.heldItem.componentMap?.get('map_id')?.data;
-    const map=state.get(bot)?.maps.get(id);
+    const map=session(bot)?.maps.get(id);
     if(!map)throw Error('Waiting for map updates. Hold it for a moment.');
     return map;
 }
@@ -66,13 +69,26 @@ function brief(i){
 }
 export async function screenCall(bot,method,[id,index,kind]){
     const w=bot.currentWindow||bot.inventory;
+    const pending=()=>{const p=session(bot)?.sign;return p&&Date.now()-p.at<=30000?p:null};
     if(method==='writeSign'){
-        const sign=state.get(bot)?.sign;
-        if(!sign||Date.now()-sign.at>30000||sign.isFrontText===index)throw Error('Open this side of the sign first.');
+        let sign=pending();
+        for(let n=0;!sign&&n<20&&!bot.interrupt_code;n++){await sleep(50);sign=pending()}
+        if(!sign||bot.interrupt_code)throw Error('No sign editor open. Face the sign, use an empty hand to activate it and try again.');
+        const back=!sign.isFrontText;
+        if(index!==undefined&&back!==index)throw Error('The '+(back?'back':'front')+' is open. Omit the side argument to write here, or move around to edit the other face.');
         const b=bot.blockAt(bot.entity.position.clone().set(sign.location.x,sign.location.y,sign.location.z));
-        if(!b?.name.endsWith('sign')||bot.entity.position.distanceTo(b.position)>5)throw Error('Move closer and open the sign.');
+        if(!b?.name.endsWith('sign')||b.observation!=='visible'||bot.entity.position.distanceTo(b.position)>5)throw Error('Move closer and face the open sign.');
         if(id.length>4||id.some(line=>line.length>45))throw Error('Use at most four lines, 45 characters each.');
-        state.get(bot).sign=null;bot.updateSign(b,id.join('\n'),index);return {sent:true};
+        const expected=Array.from({length:4},(_,i)=>id[i]??'').join('\n');
+        session(bot).sign=null;bot.updateSign(b,expected,back);
+        for(let n=0;n<40&&!bot.interrupt_code;n++){
+            await sleep(50);
+            const check=bot.blockAt(b.position);
+            if(check?.name!==b.name||check.observation!=='visible')break;
+            const text=check.getSignText?.()[Number(back)];
+            if(typeof text==='string'&&text.replace(/\n+$/,'')===expected.replace(/\n+$/,''))return {sent:true,confirmed:true,side:back?'back':'front'};
+        }
+        throw Error('Sign text not confirmed. Face it and check both sides before retrying.');
     }
     if(method==='writeBook'){
         if(bot.heldItem?.name!=='writable_book'||bot.currentWindow)throw Error('Hold a writable book.');
@@ -92,7 +108,8 @@ export async function screenCall(bot,method,[id,index,kind]){
     }
     if(method==='map')return mapData(bot);
     if(method==='screen')return {id:w.id,type:w.type,title:w.title,inventoryStart:w.inventoryStart,inventoryEnd:w.inventoryEnd,
-        cursor:brief(w.selectedItem),size:w.slots.length,items:w.slots.filter(Boolean).map(brief),properties:bot.currentWindow?state.get(bot)?.props:{}};
+        cursor:brief(w.selectedItem),size:w.slots.length,items:w.slots.filter(Boolean).map(brief),properties:bot.currentWindow?session(bot)?.props:{},
+        signEditor:pending()?{position:pending().location,side:pending().isFrontText?'front':'back'}:undefined};
     if(method==='slot'){
         const i=w.slots[id];if(!i)return null;
         const detail={...brief(i),components:{}};

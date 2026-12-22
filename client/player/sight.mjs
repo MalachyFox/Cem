@@ -1,3 +1,4 @@
+import {inSight,visibleSearch} from './perception.mjs';
 import {isHostile} from '../game/src/agent/library/mobs.js';
 import {Vec3} from '../game/node_modules/vec3/wrapper.mjs';
 const tan=Math.tan(35*Math.PI/180);
@@ -12,7 +13,7 @@ export function getTarget(bot,distance=6){
     const eye=origin(bot);
     const dir=new Vec3(-Math.sin(y)*Math.cos(p),Math.sin(p),-Math.cos(y)*Math.cos(p));
     const b=bot.world.raycast(eye,dir,Math.min(distance,48));
-    if(!b?.intersect||eye.distanceTo(b.intersect)>distance)return null;
+    if(!b?.intersect||eye.distanceTo(b.intersect)>distance||!inSight(bot,b.position))return null;
     return {name:b.name,position:b.position,face:b.face,distance:rounded(eye.distanceTo(b.intersect))};
 }
 function inside(delta,yaw,pitch){
@@ -52,7 +53,7 @@ export function getVisibleBlocks(bot,names,distance=16){
     const eye=origin(bot),hits=[];
     const aim=getTarget(bot,distance);
     if(aim&&names.includes(aim.name))hits.push(aim);
-    for(const p of bot.findBlocks({matching:ids,point:eye,maxDistance:distance+2,count:160})){
+    for(const p of visibleSearch(bot,{matching:ids,point:eye,maxDistance:distance+2,count:160})){
         if(aim?.position.equals(p))continue;
         const hit=visible(bot,eye,p,distance);
         if(hit)hits.push(hit);

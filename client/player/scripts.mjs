@@ -1,3 +1,4 @@
+import {perceived,visibleTypes,freshAt} from './perception.mjs';
 import {installScreens,screenOps,screenReads,screenCall} from './screens.mjs';
 import {glide,fish,nextEvent,types} from './timing.mjs';
 import {Worker} from 'node:worker_threads';
@@ -26,7 +27,7 @@ const reads={find:"ss",recipes:"s",
 };
 const direct={selectSlot:'i',cancelUse:'',...screenOps,glide:"",fish:"t",event:"eii",...interactionOps,activateItem:'b',deactivateItem:'',block:'xxx',status:'',items:'',position:'',lookAt:'xxx',swingArm:'',control:'sb',clear:'',wait:'w'};
 const names={skills:Object.keys(protocol),world:Object.keys(reads)};
-const block=b=>b?{name:b.name,type:b.type,position:b.position,boundingBox:b.boundingBox,properties:b.getProperties?.(),light:b.light,skyLight:b.skyLight,...(b.name?.endsWith('sign')?{text:b.signText}:{} )}:null;
+const block=b=>b?{observation:b.observation,seenAt:b.seenAt,name:b.name,type:b.type,position:b.position,boundingBox:b.boundingBox,properties:b.getProperties?.(),light:b.light,skyLight:b.skyLight,...(b.name?.endsWith('sign')?{text:b.signText,backText:b.getSignText?.()[1]}:{} )}:null;
 const validName=x=>typeof x==='string' && /^[A-Za-z0-9_]{1,68}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
 function validate(kind,arg,player,bot){
     if(kind==='l')return Array.isArray(arg)&&arg.length>0&&arg.length<=50&&arg.every(s=>typeof s==='string'&&s.length<=256&&!/[\x00-\x1f§]/.test(s));
@@ -91,6 +92,7 @@ async function dispatch(bot,player,req,opts){
         }
     }
     if(Object.hasOwn(screenOps,method))return screenCall(bot,method,args);
+    if(['activateBlock','dig','place'].includes(method)&&!freshAt(bot,new Vec3(x,y,z)))throw Error('Target out of sight. Look at it first.');
     if(Object.hasOwn(interactionOps,method))return interactCall(bot,method,args);
     switch(method){
         case 'find':{
@@ -127,11 +129,15 @@ async function dispatch(bot,player,req,opts){
             bot.setControlState(x,y);return true;
         case 'clear':bot.clearControlStates();return true;
         case 'swingArm':bot.swingArm();return true;
-        case 'isWaterBlockAt':return skills.isWaterBlock(bot.blockAt(new Vec3(x,y,z)));
+        case 'isWaterBlockAt':{const b=bot.blockAt(new Vec3(x,y,z));return b?skills.isWaterBlock(b):null;}
+        case 'getBlockAtPosition':return block(bot.blockAt(bot.entity.position.offset(x??0,y??0,z??0)));
+        case 'getNearbyBlockTypes':return visibleTypes(bot,x??16);
+        case 'getSurroundingBlocks':return [-1,0,1].map(n=>block(bot.blockAt(bot.entity.position.offset(0,n,0))));
         case 'getNearbyEntities':return world.getNearbyEntities(bot,x??16).slice(0,100).map(e=>inspect(bot,e,false)).filter(Boolean);
-        case 'getNearestBlock':case 'getBlockAtPosition':return block(world[method](bot,...args));
+        case 'getNearestBlock':return block(world[method](bot,...args));
         case 'getNearestBlocks':return world.getNearestBlocks(bot,x,y??12,z??32).map(block);
     }
+    if(method==='scanBlocks')return world.scanBlocks(bot,...args).replaceAll('unloaded (too far away to read)','unknown (outside sight and memory)').replaceAll('unloaded','unknown');
     if(group===reads)return await world[method](bot,...args);
     if(group===protocol)return await skills[method](bot,...args);
     throw Error('Unknown game operation');
@@ -176,7 +182,7 @@ export function runScript(bot,player,code,opts={}){
             inFlight=true;
             let response;
             try{
-                const value=await dispatch(bot,player,JSON.parse(m.op),opts);
+                const value=await dispatch(perceived(bot),player,JSON.parse(m.op),opts);
                 response=Buffer.from(JSON.stringify({value:value??null}));
                 if(response.length>data.length)throw Error('Ask for a smaller result');
             }catch(e){response=Buffer.from(JSON.stringify({error:String(e.message).slice(0,350)}));}
@@ -196,7 +202,7 @@ export const scriptInstructions=[
     'Use world.NAME(bot,...args) and await skills.NAME(bot,...args). All run in order. Signatures after bot: s=name, p=player name, n=count 1..256, d=distance <=96, x=absolute coordinate, o=offset, a=block name or list, t=seconds <=240, w=milliseconds <=30000, i=integer id/index. Trailing counts and distances optional. Use correct registry names. placeBlock side and tillAndSow seed are optional. getBlockAtPosition uses offsets. Coordinates within 160 blocks. Boxes <=2048 blocks. No fixed call count for surveys or body jobs. Each survey gets six seconds and reuses blockAt reads within that survey. Each script job gets five minutes. Watch predicates get 48 calls and one second per check.',
     'Deliver with await skills.giveToPlayer(bot, item_name, requesting_player_name, count). craftRecipe takes the number of recipe executions. One log recipe yields four planks. For placing, use await skills.placeBlock(bot, block_name, x, y, z) with no side by default. Check both the returned boolean and block name afterward. Failed skill calls do not necessarily throw. Never count an attempted operation as a success.',
     'world.getTimeOfDay(bot) gives {clock,ticks}, world.getDay(bot) gives {index,ordinal} and world.getWeather(bot) gives weather. Index starts at zero. world.getBiomeName(bot) gives the biome here.',
-    'world.getTerrain(bot,radius=6) radius 1..16 returns {x0,z0,rows}. rows[dz][dx] is [surfaceY,blockName] at x0+dx,z0+dz or null, scanning from 9 above to 14 below your feet, including roofs and trees. world.getTarget(bot) returns the block at your crosshair or null. Use checkpoint({step,progress,...}) in jobs to report actual effects for recovery. bot.activateItem() and bot.deactivateItem() use the held item.',
+    'world.getTerrain(bot,radius=6) radius 1..16 returns {x0,z0,rows}. rows[dz][dx] is [surfaceY,blockName,source] at x0+dx,z0+dz or null, for known cells within 9 above and 14 below. Source is visible, remembered, or scan. Null means unseen. Use bot.lookAt to turn, then inspect again. Nearest block searches can include old observations. world.getTarget(bot) returns the block at your crosshair or null. Use checkpoint({step,progress,...}) in jobs to report actual effects for recovery. bot.activateItem() and bot.deactivateItem() use the held item.',
     'world.getVisibleBlocks(bot,["diamond_ore","deepslate_diamond_ore"],16) checks the forward field of view and line of sight. world.getTarget(bot,16) checks just your crosshair.',
     'skills: '+JSON.stringify(protocol),'world: '+JSON.stringify(reads),
     'Check the properties a plan actually needs. A support can remain solid even when its material changes, as when covered grass turns to dirt. Inspect mismatches and adapt to the current world. Return concise results and say which step succeeded or failed.',

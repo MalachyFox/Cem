@@ -1,10 +1,10 @@
 import net from 'node:net';
 import {render,transcribe,warmup,cooldown} from './audio.mjs';
 
-export function voiceBridge({heard,roster}){
-    const key=process.env.CEM_VOICE_KEY;
-    const port=Number(process.env.CEM_VOICE_PORT);
-    let socket, ready=false, active=false, speaking=false;
+export function voiceBridge({heard,roster,onPlayback,onStatus,settings=process.env,shared=false}){
+    const key=settings.CEM_VOICE_KEY;
+    const port=Number(settings.CEM_VOICE_PORT);
+    let playback,socket, ready=false, active=false, speaking=false;
     let work=new AbortController(),closed=false;
     const pending=new Set();
     let input=Promise.resolve();
@@ -18,7 +18,7 @@ export function voiceBridge({heard,roster}){
     function interrupt(){
         work.abort();work=new AbortController();
         pending.clear();
-        queue.length=0;speaking=false;
+        queue.length=0;speaking=false;playback=null;
         if(active)send(-3);
     }
     function listen(frame){
@@ -52,6 +52,8 @@ export function voiceBridge({heard,roster}){
             header.write(item.user,'ascii');
             if(!signal.aborted&&active){
                 send(data.length+16,Buffer.concat([header,data]));
+                if(shared)playback={...item,ms:data.length/96};
+                else onPlayback?.(item.user,data.length/96,item.text);
                 if(item.at)console.log('CEM_VOICE_SENT ms='+ (Date.now()-item.at));
             }
         }catch(e){
@@ -70,10 +72,13 @@ export function voiceBridge({heard,roster}){
     function control(n){
         switch(n){
         case -1: ready=true;send(-1);break;
-        case -2: active=true;console.log('CEM_VOICE_READY');void warmup();break;
-        case -3: active=false;interrupt();break;
+        case -2: active=true;onStatus?.(true);console.log('CEM_VOICE_READY');if(!shared)void warmup();break;
+        case -3: active=false;onStatus?.(false);interrupt();break;
         case -4:case -5:case -7:console.log('CEM_SKIP',n===-7?'over_12_seconds':'audio_input');break;
-        case -6:speaking=false;pump();break;
+        case -9:
+            if(playback)onPlayback?.(playback.user,playback.ms,playback.text);
+            playback=null;break;
+        case -6:playback=null;speaking=false;pump();break;
         default:socket.destroy();
         }
     }
@@ -108,10 +113,10 @@ export function voiceBridge({heard,roster}){
         socket.on('close',()=>{
             roster?.('');
             ready=false;
-            active=false;interrupt();
+            active=false;onStatus?.(false);interrupt();
             if(!closed)setTimeout(connect,2000).unref();
         });
     }
     if(key&&port)connect();
-    return {interrupt,speak,close(){closed=true;active=false;interrupt();socket?.destroy();cooldown();}};
+    return {interrupt,speak,active:()=>active,close(){closed=true;active=false;onStatus?.(false);interrupt();socket?.destroy();if(!shared)cooldown();}};
 }

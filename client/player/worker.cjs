@@ -42,7 +42,7 @@ async function run(){
         'bot.fish=(timeout=42)=>call("fish",timeout);bot.glide=()=>call("glide");const events={next:(types,{target=0,timeoutTicks=20}={})=>call("event",types,eid(target),timeoutTicks)};',
         'const screen={read:()=>call("screen"),slot:i=>call("slot",i),click:(slot,kind="left",id=screen.read().id)=>call("click",id,slot,kind),choose:(index,id=screen.read().id)=>call("choose",id,index),close:(id=screen.read().id)=>call("close",id)};bot.readMap=()=>call("map");',
         'bot.selectSlot=slot=>call("selectSlot",slot);bot.cancelUse=()=>call("cancelUse");bot.dig=p=>call("dig",p.x,p.y,p.z);bot.place=(p,face="up",half="bottom",off=false)=>call("place",p.x,p.y,p.z,face,half,off);',
-        'bot.writeSign=(lines,back=false)=>call("writeSign",lines,back);bot.writeBook=pages=>call("writeBook",pages);',
+        'bot.writeSign=(lines,back)=>back===undefined?call("writeSign",lines):call("writeSign",lines,back);bot.writeBook=pages=>call("writeBook",pages);',
         'class Vec3{constructor(x,y,z){this.x=x;this.y=y;this.z=z}offset(x,y,z){return new Vec3(this.x+x,this.y+y,this.z+z)}floored(){return new Vec3(Math.floor(this.x),Math.floor(this.y),Math.floor(this.z))}distanceTo(v){return Math.hypot(this.x-v.x,this.y-v.y,this.z-v.z)}}',
         'const skills={},world={};function checkpoint(value){call("checkpoint",JSON.stringify(value).slice(0,700))}',
         'for(const n of '+JSON.stringify(names.skills)+')skills[n]=(b,...args)=>call(n,...args);',
