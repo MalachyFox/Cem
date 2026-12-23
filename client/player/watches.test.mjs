@@ -24,7 +24,7 @@ function fixture(){
 }
 const ore={name:'diamonds',kind:'visible_block',targets:['diamond_ore','deepslate_diamond_ore'],radius:14,scope:'persistent'};
 const mob={name:'danger',kind:'entity_near',targets:['creeper'],radius:10,scope:'persistent'};
-test('standing still uses cached visibility until a block changes or the camera turns',()=>{
+test('a stationary all-around scan survives head turns and refreshes after a block update or step',()=>{
     const {m,block,bot,tick,events}=fixture();
     let scans=0;
     const find=bot.findBlocks;bot.findBlocks=opts=>{scans++;return find(opts);};
@@ -32,16 +32,17 @@ test('standing still uses cached visibility until a block changes or the camera 
     tick(700);tick(700);assert.equal(scans,first);
     block(-4,'diamond_ore');bot.emit('blockUpdate');tick(700);
     assert.equal(scans,first+1);assert.equal(events.length,1);
-    bot.entity.yaw=Math.PI;tick(700);assert.equal(scans,first+2);
+    bot.entity.yaw=Math.PI;tick(700);assert.equal(scans,first+1);
+    bot.entity.position.x+=.25;tick(700);assert.equal(scans,first+2);
     m.close();assert.equal(bot.listenerCount('blockUpdate'),0);
 });
-test('a level north-facing gaze distinguishes front, behind, occluded, side and targeted blocks',()=>{
+test('sweeps include exposed blocks behind and beside Cem while the crosshair remains directional',()=>{
     const {block,bot}=fixture();
     block(-4,'diamond_ore');block(-3,'stone');block(4,'deepslate_diamond_ore');
     assert.equal(getTarget(bot).name,'stone');
-    assert.deepEqual(sense(bot,ore),[]);
+    assert.deepEqual(sense(bot,ore).map(b=>b.position.z),[4]);
     block(-4,'deepslate_diamond_ore',3);
-    assert.deepEqual(sense(bot,ore).map(b=>b.name),['deepslate_diamond_ore']);
+    assert.deepEqual(sense(bot,ore).map(b=>[b.position.x,b.position.z]),[[0,4],[3,-4]]);
     assert.deepEqual(sense(bot,{...ore,kind:'crosshair'}),[]);
     bot.entity.yaw=Math.PI;
     assert.equal(getTarget(bot).name,'deepslate_diamond_ore');

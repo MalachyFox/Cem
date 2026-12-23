@@ -16,7 +16,7 @@ const criteria={kind:{type:'string',enum:['entity_near','visible_block','crossha
     targets:{type:'array',items:str,minItems:1,maxItems:12},radius:{type:'number',minimum:1,maximum:24}};
 const lifetime={name:str,scope:{type:'string',enum:['project','persistent','once']},reason:str};
 const specs=[
-    def('sense','Check now without subscribing. entity_near uses distance in any direction. visible_block tests exposed blocks in the forward view. crosshair checks the first block aimed at. Use exact registry names or hostile for hostile entities.',criteria),
+    def('sense','Check now without subscribing. entity_near uses distance in any direction. visible_block tests exposed blocks in any direction, including through glass. crosshair checks the first block aimed at. Use exact registry names or hostile for hostile entities.',criteria),
     def('watches','List active watches, scope and most recent matches. No subscription changes.'),
     action('watch','Set or replace a local watch. Choose a name, targets and range. Fires on new encounters. Project watches last for this goal, persistent ones span goals and reconnects, once expires after a match. Reason is a reminder, never an automatic action.',{...lifetime,...criteria}),
     action('watch_skill','Run a named read-only predicate skill locally every four seconds. Return false or null until triggered, then true or compact evidence. Pinned to this version until replaced. args_json is a JSON object string. Same scopes as watch.',{...lifetime,skill:str,args_json:str}),

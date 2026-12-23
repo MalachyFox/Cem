@@ -1,2 +1,2 @@
-52c6e2810d5d807aa835691120bbb7d652ce57a7e779867542bfd3aa21ac3ba2  Cem-Server.zip
-69c28962a631d579a11a6e3a0bd810a0e51b3ee8bd4d6cf8185d79a6cd770f6d  Cem-Host-Windows.zip
+e26e4be86bc1c59d51b6fa1bc0c17cd94267e2a24ed3e72c4bb4616dde2741c4  Cem-Server.zip
+bab3b95d18cb6007d05fbc47e3426320b632912ec123ee8bd6814d6de1be9d54  Cem-Host-Windows.zip

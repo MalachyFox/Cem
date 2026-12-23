@@ -88,3 +88,17 @@ test('idle-only reactions leave a busy job alone and expired reactions cannot st
     assert.equal(await motor.react({policy:'idle'},{},()=>true),'busy');
     assert.match(await motor.react({policy:'interrupt'},{},()=>false),/expired/);
 });
+
+test('recover an empty boat or raft only within reach, rechecking passengers after aiming',async()=>{
+    const {bot,target,events}=fixture();
+    const hit=()=>runScript(bot,'Player','bot.attack({id:2})');
+    Object.assign(target,{name:'oak_boat',type:'other',passengers:[],height:.5625,width:1.375});
+    await hit();
+    target.name='bamboo_raft';await hit();
+    target.passengers=[bot.entity];await assert.rejects(hit(),/empty boat/);
+    target.passengers=[];target.position.z=6;await assert.rejects(hit(),/reach/);
+    target.position.z=2;bot.lookAt=async()=>{target.passengers=[{id:3}];};
+    await assert.rejects(hit(),/empty boat/);
+    target.name='item';await assert.rejects(hit(),/living mob/);
+    assert.deepEqual(events,[2,2]);
+});

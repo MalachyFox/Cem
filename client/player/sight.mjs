@@ -1,7 +1,6 @@
-import {inSight,visibleSearch} from './perception.mjs';
+import {inSight,visibleSearch,freshAt} from './perception.mjs';
 import {isHostile} from '../game/src/agent/library/mobs.js';
 import {Vec3} from '../game/node_modules/vec3/wrapper.mjs';
-const tan=Math.tan(35*Math.PI/180);
 const origin=bot=>bot.entity.position.offset(0,bot.entity.eyeHeight??1.62,0);
 const rounded=d=>Math.round(d*10)/10;
 
@@ -16,17 +15,9 @@ export function getTarget(bot,distance=6){
     if(!b?.intersect||eye.distanceTo(b.intersect)>distance||!inSight(bot,b.position))return null;
     return {name:b.name,position:b.position,face:b.face,distance:rounded(eye.distanceTo(b.intersect))};
 }
-function inside(delta,yaw,pitch){
-    const ahead=-Math.sin(yaw)*delta.x-Math.cos(yaw)*delta.z;
-    const side=Math.cos(yaw)*delta.x-Math.sin(yaw)*delta.z;
-    const up=Math.cos(pitch)*delta.y-Math.sin(pitch)*ahead;
-    const depth=Math.cos(pitch)*ahead+Math.sin(pitch)*delta.y;
-    return depth>0&&Math.abs(up)<=tan*depth&&Math.abs(side)<=tan*depth*16/9;
-}
-// A candidate in loaded chunks only counts after a ray actually hits it.
-// Check the center and the centers of its observer-facing sides.
+// A visible block can be seen through glass or a small gap even when
+// there is no unobstructed face to click from the current position.
 function visible(bot,eye,pos,distance){
-    const {yaw,pitch}=bot.entity;
     const c=pos.offset(.5,.5,.5);
     const points=[c];
     for(const axis of ['x','y','z']){
@@ -36,11 +27,14 @@ function visible(bot,eye,pos,distance){
     }
     for(const p of points){
         const d=p.minus(eye),r=d.norm();
-        if(r<.001||r>distance+.9||!inside(d,yaw,pitch))continue;
+        if(r<.001||r>distance+.9)continue;
         const b=bot.world.raycast(eye,d.scaled(1/r),r+.01);
         if(b?.intersect&&b.position.equals(pos)&&eye.distanceTo(b.intersect)<=distance)
             return {name:b.name,position:b.position,distance:rounded(eye.distanceTo(b.intersect)),face:b.face};
     }
+    const dist=eye.distanceTo(c);
+    const exposed=dist<=distance&&freshAt(bot,pos);
+    if(exposed)return {name:exposed.name,position:pos,distance:rounded(dist),face:null};
 }
 export function getVisibleBlocks(bot,names,distance=16){
     if(!Array.isArray(names))names=[names];

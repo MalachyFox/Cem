@@ -2,9 +2,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {Vec3} from '../game/node_modules/vec3/wrapper.mjs';
 import createBlock from '../game/node_modules/prismarine-block/index.js';
-const views=new WeakMap();
+const views=new WeakMap(),raws=new WeakMap();
 const id=(x,y,z)=>x+','+y+','+z;
-const tau=Math.tan(35*Math.PI/180),rw=tau*16/9,range=40;
+const range=40;
+// The eyes can sweep the whole sphere without moving the first-person lens.
+// Axis rays also catch a narrow straight tunnel or shaft.
+const rays=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+for(let i=0;i<2560;i++){
+ const y=(i+.5)/1280-1,r=Math.sqrt(1-y*y),theta=i*Math.PI*(3-Math.sqrt(5));
+ rays.push([r*Math.cos(theta),y,r*Math.sin(theta)]);
+}
+const probes=[[.5,.5,.5]];
+for(const a of [.05,.95])for(const b of [.05,.95])for(const c of [.05,.95])probes.push([a,b,c]);
+// Intersection against the actual boxes of stairs, doors, slabs and fences.
+// A full wall always terminates the ray, even with unknown collision data.
+function intersects(shapes,x,y,z,dx,dy,dz){
+ for(const [a,b,c,h,i,j] of shapes){
+  let lo=0,hi=Infinity;
+  if(dx===0){if(x<a||x>h)continue}
+  else{lo=Math.max(lo,((dx>0?a:h)-x)/dx);hi=Math.min(hi,((dx>0?h:a)-x)/dx)}
+  if(dy===0){if(y<b||y>i)continue}
+  else{lo=Math.max(lo,((dy>0?b:i)-y)/dy);hi=Math.min(hi,((dy>0?i:b)-y)/dy)}
+  if(dz===0){if(z<c||z>j)continue}
+  else{lo=Math.max(lo,((dz>0?c:j)-z)/dz);hi=Math.min(hi,((dz>0?j:c)-z)/dz)}
+  if(hi>=lo)return true;
+ }
+ return false;
+}
+// Internal use by movement simulation only. The script worker never receives this object.
+export const physical=bot=>raws.get(bot)??bot;
 export function perceived(bot){return views.get(bot)?.view??bot;}
 // Callers of these two helpers also check the physical ray. Standalone
 // sight sensors can still run on a game client without the memory adapter.
@@ -25,19 +51,16 @@ export function installPerception(bot,dir,{auto=true,allow_xray=false}={}){
   if(!line)continue;
   try{const [d,x,y,z,s,t]=JSON.parse(line),m=dictionary(d),key=id(x,y,z);if(s===null)m.delete(key);else m.set(key,{x,y,z,s,t})}catch{}
  }
- let dim,book,eye,fx,fy,fz,rx,rz,ux,uy,uz,last='',lastScan=0,found=new Map(),dirty=true;
+ let dim,book,eye,last='',lastScan=0,found=new Map(),dirty=true;
  let revision=0;
- const cells=new Map();
+ const cells=new Map(),shapeCache=new Map();
  function orient(){
   const pos=bot.entity?.position;
   if(!pos||bot.isSleeping||bot.health<=0||!Number.isFinite(bot.entity.yaw+bot.entity.pitch))return false;
-  const y=bot.entity.yaw,p=bot.entity.pitch;
   const e=pos.offset(0,bot.entity.eyeHeight??1.62,0);
-  const st=[bot.game.dimension,e.x,e.y,e.z,y,p].join('/');
+  const st=[bot.game.dimension,e.x,e.y,e.z].join('/');
   if(st!==last||dirty){
    dirty=false;last=st;dim=bot.game.dimension;book=dictionary(dim);eye=e;
-   const sy=Math.sin(y),cy=Math.cos(y),cp=Math.cos(p),sp=Math.sin(p);
-   fx=-sy*cp;fy=sp;fz=-cy*cp;rx=cy;rz=-sy;ux=sy*sp;uy=cp;uz=cy*sp;
    cells.clear();found.clear();lastScan=0;
   }
   return true;
@@ -58,9 +81,14 @@ export function installPerception(bot,dir,{auto=true,allow_xray=false}={}){
   const s=chunk.getBlockStateId(new Vec3(x&15,y,z&15)),b=bot.registry.blocksByStateId[s];
   if(!b)return null;
   const empty=/^(air|void_air|cave_air)$/.test(b.name);
-  const pass=empty||/^(glass|glass_pane|water|bubble_column|ice)$|_stained_glass(_pane)?$/.test(b.name)||
+  const pass=empty||/^(glass|glass_pane|tinted_glass|water|bubble_column|ice)$|_stained_glass(_pane)?$/.test(b.name)||
    (b.boundingBox==='empty'&&!/lava|powder_snow/.test(b.name));
-  const cell={x,y,z,s,empty,pass};
+  if(!pass&&!shapeCache.has(s)){
+   const shapes=Block.fromStateId(s,0).shapes;
+   const solid=!shapes?.length||shapes.some(([a,b,c,d,e,f])=>a<=0&&b<=0&&c<=0&&d>=1&&e>=1&&f>=1);
+   shapeCache.set(s,solid?null:shapes);
+  }
+  const cell={x,y,z,s,empty,pass,shapes:pass?null:shapeCache.get(s)};
   cells.set(key,cell);
   // This is called only on cells intersected before or at the first obstruction.
   if(empty){if(book.has(key))update(x,y,z,null);}
@@ -78,7 +106,8 @@ export function installPerception(bot,dir,{auto=true,allow_xray=false}={}){
   for(let i=0;i<90;i++){
    const c=state(x,y,z);if(!c)return false;
    if(target&&x===target.x&&y===target.y&&z===target.z)return true;
-   if(!c.pass||Math.min(tx,ty,tz)>limit)return false;
+   if(!c.pass&&(!c.shapes||intersects(c.shapes,eye.x-x,eye.y-y,eye.z-z,dx,dy,dz)))return false;
+   if(Math.min(tx,ty,tz)>limit)return false;
    if(tx<=ty&&tx<=tz){x+=sx;tx+=ax;}else if(ty<=tz){y+=sy;ty+=ay;}else{z+=sz;tz+=az;}
   }
   return false;
@@ -87,10 +116,8 @@ export function installPerception(bot,dir,{auto=true,allow_xray=false}={}){
   if(!pos||!orient()||!Number.isFinite(pos.x+pos.y+pos.z))return false;
   const p=pos.floored();
   if(found.has(id(p.x,p.y,p.z)))return true;
-  for(const [a,b,c] of [[.5,.5,.5],[.12,.12,.12],[.88,.88,.88],[.12,.88,.12],[.88,.12,.88]]){
+  for(const [a,b,c] of probes){
    const x=p.x+a-eye.x,y=p.y+b-eye.y,z=p.z+c-eye.z;
-   const d=x*fx+y*fy+z*fz;
-   if(d<=0||Math.abs(rx*x+rz*z)>d*rw||Math.abs(ux*x+uy*y+uz*z)>d*tau)continue;
    const r=Math.hypot(x,y,z);
    if(r<=range&&trace(x,y,z,r+.01,p))return true;
   }
@@ -99,10 +126,7 @@ export function installPerception(bot,dir,{auto=true,allow_xray=false}={}){
  function scan(){
   if(!orient()||lastScan)return;
   lastScan=Date.now();
-  for(let j=-14;j<=14;j++)for(let i=-25;i<=25;i++){
-   const u=i/25*rw,v=j/14*tau;
-   trace(fx+rx*u+ux*v,fy+uy*v,fz+rz*u+uz*v,range);
-  }
+  for(const [x,y,z] of rays)trace(x,y,z,range);
  }
  function at(pos,only=false){
   if(!pos||!orient())return null;
@@ -205,7 +229,7 @@ export function installPerception(bot,dir,{auto=true,allow_xray=false}={}){
   clearInterval(clock);clearInterval(saver);flush();
   for(const e of ['blockUpdate','chunkColumnLoad','chunkColumnUnload','respawn'])bot.off(e,invalidate);
  }};
- views.set(bot,result);views.set(view,result);
+ views.set(bot,result);views.set(view,result);raws.set(view,bot);
  if(auto){
   for(const e of ['blockUpdate','chunkColumnLoad','chunkColumnUnload','respawn'])bot.on(e,invalidate);
   clock=setInterval(()=>{if(bot.entity&&bot.health>0&&!bot.isSleeping)scan()},220);

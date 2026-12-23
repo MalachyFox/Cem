@@ -92,7 +92,7 @@ async function dispatch(bot,player,req,opts){
         }
     }
     if(Object.hasOwn(screenOps,method))return screenCall(bot,method,args);
-    if(['activateBlock','dig','place'].includes(method)&&!freshAt(bot,new Vec3(x,y,z)))throw Error('Target out of sight. Look at it first.');
+    if(['activateBlock','dig','place'].includes(method)&&!freshAt(bot,new Vec3(x,y,z)))throw Error('Target occluded or outside observation range. Move to get a clear view.');
     if(Object.hasOwn(interactionOps,method))return interactCall(bot,method,args);
     switch(method){
         case 'find':{
@@ -203,7 +203,7 @@ export const scriptInstructions=[
     'Deliver with await skills.giveToPlayer(bot, item_name, requesting_player_name, count). craftRecipe takes the number of recipe executions. One log recipe yields four planks. For placing, use await skills.placeBlock(bot, block_name, x, y, z) with no side by default. Check both the returned boolean and block name afterward. Failed skill calls do not necessarily throw. Never count an attempted operation as a success.',
     'world.getTimeOfDay(bot) gives {clock,ticks}, world.getDay(bot) gives {index,ordinal} and world.getWeather(bot) gives weather. Index starts at zero. world.getBiomeName(bot) gives the biome here.',
     'world.getTerrain(bot,radius=6) radius 1..16 returns {x0,z0,rows}. rows[dz][dx] is [surfaceY,blockName,source] at x0+dx,z0+dz or null, for known cells within 9 above and 14 below. Source is visible, remembered, or scan. Null means unseen. Use bot.lookAt to turn, then inspect again. Nearest block searches can include old observations. world.getTarget(bot) returns the block at your crosshair or null. Use checkpoint({step,progress,...}) in jobs to report actual effects for recovery. bot.activateItem() and bot.deactivateItem() use the held item.',
-    'world.getVisibleBlocks(bot,["diamond_ore","deepslate_diamond_ore"],16) checks the forward field of view and line of sight. world.getTarget(bot,16) checks just your crosshair.',
+    'world.getVisibleBlocks(bot,["diamond_ore","deepslate_diamond_ore"],16) checks for exposed surfaces in any direction. world.getTarget(bot,16) checks just your crosshair.',
     'skills: '+JSON.stringify(protocol),'world: '+JSON.stringify(reads),
     'Check the properties a plan actually needs. A support can remain solid even when its material changes, as when covered grass turns to dirt. Inspect mismatches and adapt to the current world. Return concise results and say which step succeeded or failed.',
     'Example code body: const before=world.getInventoryCounts(bot); const crafted=await skills.craftRecipe(bot,"oak_planks",1); return {before,crafted,after:world.getInventoryCounts(bot)};'

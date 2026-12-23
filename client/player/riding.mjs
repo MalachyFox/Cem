@@ -1,9 +1,10 @@
 import {setTimeout as sleep} from 'node:timers/promises';
+import {physical} from './perception.mjs';
 import conv from '../game/node_modules/mineflayer/lib/conversions.js';
 import {Vec3} from '../game/node_modules/vec3/wrapper.mjs';
 
 const rides=new WeakMap();
-const isBoat=e=>/_(boat|raft)$/.test(e.name);
+export const isBoat=e=>/(?:^|_)(?:boat|raft)$/.test(e.name);
 function detach(bot,v){
     if(bot.vehicle!==v)return;
     bot.vehicle=null;bot.entity.vehicle=null;
@@ -57,7 +58,10 @@ function blocked(bot,v,p){
     }
     return false;
 }
-const water=(bot,p)=>bot.blockAt(p.offset(0,-.02,0),false)?.name==='water';
+function water(world,p){
+    const block=world.blockAt(p.offset(0,-.02,0),false);
+    return !!block&&['water','bubble_column','kelp','kelp_plant','seagrass','tall_seagrass'].includes(block.name);
+}
 export async function drive(bot,keys,ticks=10){
     const state=installRiding(bot),v=bot.vehicle,correction=state.correction;
     if(!v||v.passengers?.[0]!==bot.entity)throw Error('Get into the driving seat first.');
@@ -72,6 +76,9 @@ export async function drive(bot,keys,ticks=10){
     const f=+down('forward')-down('back'),turn=+down('left')-down('right'),rise=+down('up')-down('down');
     if(!air&&rise)throw Error('Only happy ghasts support ascent and descent.');
     if(air&&!v.equipment?.some(i=>i?.name?.endsWith('_harness')))throw Error('Check the harness first.');
+    // Only the movement solver checks the actual loaded hull volume. A
+    // script sees the normal visibility-limited world, even while mounted.
+    const collisionWorld=physical(bot);
     const initial=v.position.clone();
     // Server broadcasts are relative to the previous server sample.
     // Never feed those deltas back into the ongoing input simulation.
@@ -94,13 +101,13 @@ export async function drive(bot,keys,ticks=10){
             speed=boat?speed*.9+(f>0?.04:f<0?-.005:turn?.005:0):speed*.85+f*.015;
             if(ground)speed=Math.max(-.08,Math.min(.16,speed*1.1));
             const next=position.offset(-Math.sin(yaw)*speed,air?rise*.09:0,-Math.cos(yaw)*speed);
-            if(boat&&(!water(bot,position)||!water(bot,next))){reason='shore or no water';break;}
+            if(boat&&(!water(collisionWorld,position)||!water(collisionWorld,next))){reason='shore or no water';break;}
             if(ground){
-                const support=bot.blockAt(next.offset(0,-.05,0),false);
+                const support=collisionWorld.blockAt(next.offset(0,-.05,0),false);
                 const supported=support?.shapes.some(shape=>Math.abs(support.position.y+shape[4]-next.y)<.08);
                 if(!supported&&!(v.name==='strider'&&support?.name==='lava')){reason='edge or change in terrain';break;}
             }
-            if(blocked(bot,v,next)){reason='obstacle';break;}
+            if(blocked(collisionWorld,v,next)){reason='obstacle';break;}
             position=next;
             const rotation={yaw:conv.toNotchianYaw(yaw),pitch:air?-rise*45:0};
             bot.entity.yaw=yaw;bot.entity.pitch=conv.fromNotchianPitch(rotation.pitch);

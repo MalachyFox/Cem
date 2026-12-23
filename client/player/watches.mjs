@@ -16,9 +16,9 @@ export function watchManager({bot,life,current,library,save,wake,onReaction,now=
     function scan(w,s,at){
         if(w.kind!=='visible_block')return sense(bot,w);
         // Most frames in a stationary build or conversation have exactly the
-        // same frustum. Reuse those ray results until pose or terrain changes.
-        const {position:p,yaw,pitch,eyeHeight}=bot.entity;
-        const view=[bot.game.dimension,p.x,p.y,p.z,yaw,pitch,eyeHeight,terrainRevision].join('/');
+        // same eye position. Reuse the sweep until position or terrain changes.
+        const {position:p,eyeHeight}=bot.entity;
+        const view=[bot.game.dimension,p.x,p.y,p.z,eyeHeight,terrainRevision].join('/');
         if(view!==s.view||at>=s.refresh){
             s.hits=sense(bot,w);s.view=view;s.refresh=at+5000;
         }

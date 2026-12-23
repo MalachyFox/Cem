@@ -1,7 +1,7 @@
 import {Vec3} from '../game/node_modules/vec3/wrapper.mjs';
 import pf from '../game/node_modules/mineflayer-pathfinder/index.js';
 import {isHostile} from '../game/src/agent/library/mobs.js';
-import {installRiding,drive,dismount} from './riding.mjs';
+import {installRiding,drive,dismount,isBoat} from './riding.mjs';
 
 export const interactionOps={
     inspect:'i',held:'',vehicle:'',approach:'id',wear:'sh',unequip:'h',
@@ -57,8 +57,10 @@ function clear(bot,origin,point){
 }
 function aim(bot,e,attack){
     if(isPlayer(e))throw Error('Choose a non-player entity.');
-    if(attack){
-        if(!isMob(bot,e))throw Error('Choose a living mob.');
+    if(attack&&isBoat(e)){
+        if(bot.vehicle===e||e.passengers?.length)throw Error('Dismount and wait for an empty boat before recovering it.');
+    }else if(attack){
+        if(!isMob(bot,e))throw Error('Choose a living mob or empty boat.');
         if(inspect(bot,e,false).tamed)throw Error('This mob is tamed.');
     }
     const origin=eye(bot),p=e.position,half=e.width/2,h=e.height;
