@@ -26,6 +26,8 @@ test('only successful Codex ChatGPT login is accepted',()=>{
 test('choose an accessible Codex model with the advertised reasoning settings',()=>{
     const list=[{model:'b',isDefault:true},{model:'a',defaultReasoningEffort:'medium',supportedReasoningEfforts:[{reasoningEffort:'medium'}]}];
     assert.deepEqual(selectModel(list,'a'),{model:'a',effort:'medium'});
+    const levels=['low','medium','high'].map(reasoningEffort=>({reasoningEffort}));
+    assert.deepEqual(selectModel([{model:'c',supportedReasoningEfforts:levels,defaultReasoningEffort:'low'}],'c'),{model:'c',effort:'medium'});
     assert.deepEqual(selectModel(list,'absent'),{model:'b',effort:'low'});
     assert.throws(()=>selectModel([],'a'));
 });

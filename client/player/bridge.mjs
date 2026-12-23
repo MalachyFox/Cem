@@ -25,6 +25,7 @@ export function toolsPipe(specs,invoke){
                 delivery=result.delivery;
                 const content=[{type:'text',text:JSON.stringify(result.data).slice(0,14000)}];
                 if(result.observation)content.push({type:'text',text:JSON.stringify({observation:result.observation})});
+                if(result.previousPng)content.push({type:'image',mimeType:'image/png',data:result.previousPng.toString('base64')});
                 if(result.png)content.push({type:'image',mimeType:'image/png',data:result.png.toString('base64')});
                 if(socket.destroyed)delivery?.retry();
                 else socket.write(reply(m.id,{content}),err=>err?delivery?.retry():delivery?.accept());

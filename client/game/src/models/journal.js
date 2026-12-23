@@ -4,14 +4,14 @@ import path from 'node:path';
 export function journal(dir){
     const file=path.join(dir,'journal.json');
     const state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{entries:{},decisions:0};
-    let sleeping,compact,busy=false,retryAfter=0;
+    let compact,busy=false,retryAfter=0;
     function save(){
         fs.writeFileSync(file+'.tmp',JSON.stringify(state,null,2));
         fs.renameSync(file+'.tmp',file);
     }
     async function consolidate(trigger){
         // One turn can span hundreds of tool calls, even across a night.
-        if(!compact||busy||Date.now()<retryAfter)return;
+        if(!compact||busy||(trigger!=='bed'&&Date.now()<retryAfter))return;
         busy=true;
         try{
             const n=state.decisions;
@@ -19,26 +19,22 @@ export function journal(dir){
             save();
             if(await compact(trigger)){
                 state.decisions=Math.max(0,state.decisions-n);
+                state.lastCompaction={trigger:state.pendingBreak,time:new Date().toISOString()};
                 delete state.pendingBreak;
-                state.lastCompaction={trigger,time:new Date().toISOString()};
-                save();console.log('CEM_COMPACT',trigger);
+                save();console.log('CEM_COMPACT',state.lastCompaction.trigger);
             }
         }catch(e){retryAfter=Date.now()+120000;console.error('Memory consolidation:',e.message);}
         finally{busy=false;}
     }
-    function attach(bot,fn){
+    function attach(_bot,fn){
         compact=fn;
-        if(state.pendingBreak)void consolidate(state.pendingBreak);
-        bot.on('sleep',()=>{sleeping={day:bot.time.day,night:bot.time.timeOfDay>=12500};});
-        bot.on('wake',()=>{
-            const before=sleeping;sleeping=null;
-            if(!before?.night)return;
-            // Wake can arrive before the morning time update.
-            setTimeout(()=>{
-                if(bot.time.day>before.day&&bot.time.timeOfDay<2000&&!bot.isSleeping)void consolidate('bed');
-            },1800).unref();
-        });
-        bot.on('death',()=>{sleeping=null;});
+        // A saved request is not evidence that we are still beside a safe bed.
+        if(state.pendingBreak)void consolidate(state.pendingBreak==='bed'?'fallback':state.pendingBreak);
+    }
+    function bed(){
+        // Upgrade an outstanding warning without opening a second journal transaction.
+        if(busy){state.pendingBreak='bed';save();}
+        else void consolidate('bed');
     }
     function record(change){
         const key=String(change?.key||'').toLowerCase().replace(/\s+/g,'_');
@@ -69,5 +65,5 @@ export function journal(dir){
         if(Number.isSafeInteger(used)&&Number.isSafeInteger(limit)&&limit>0&&used>=0.75*limit)
             void consolidate('context');
     }
-    return {attach,record,recall,usage};
+    return {attach,record,recall,usage,bed};
 }

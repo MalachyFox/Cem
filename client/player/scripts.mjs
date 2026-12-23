@@ -1,4 +1,6 @@
 import {perceived,visibleTypes,freshAt} from './perception.mjs';
+import {collectDrops} from './drops.mjs';
+import pf from '../game/node_modules/mineflayer-pathfinder/index.js';
 import {installScreens,screenOps,screenReads,screenCall} from './screens.mjs';
 import {glide,fish,nextEvent,types} from './timing.mjs';
 import {Worker} from 'node:worker_threads';
@@ -8,7 +10,7 @@ import * as world from './world.mjs';
 
 import {interactionOps,interactionReads,inspect,interactCall} from './interactions.mjs';
 const protocol={
-    collectBlock:'sn', pickupNearbyItems:'', craftRecipe:'sn', smeltItem:'sn', clearNearestFurnace:'',
+    collectBlock:'sn', pickupNearbyItems:'d', collectDrops:'d', craftRecipe:'sn', smeltItem:'sn', clearNearestFurnace:'',
     placeBlock:'sxxxs', breakBlockAt:'xxx', fillBlocks:'sxxxxxx', placeTorchHere:'',
     equip:'s',consume:'s',putInChest:'sn',takeFromChest:'sn',viewChest:'',
     giveToPlayer:'spn',discard:'sn',goToPosition:'xxxd',goToNearestBlock:'sdd',
@@ -95,6 +97,8 @@ async function dispatch(bot,player,req,opts){
     if(['activateBlock','dig','place'].includes(method)&&!freshAt(bot,new Vec3(x,y,z)))throw Error('Target occluded or outside observation range. Move to get a clear view.');
     if(Object.hasOwn(interactionOps,method))return interactCall(bot,method,args);
     switch(method){
+        case 'collectDrops':return collectDrops(bot,x,pf);
+        case 'pickupNearbyItems':return (await collectDrops(bot,x,pf)).pickedUp;
         case 'find':{
             const index={block:'blocksByName',item:'itemsByName',entity:'entitiesByName'}[x];
             if(!index)throw Error('Choose block, item or entity.');

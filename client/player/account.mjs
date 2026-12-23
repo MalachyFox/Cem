@@ -27,5 +27,5 @@ export function selectModel(models,preferred){
     const chosen=visible.find(m=>m.model===preferred)??visible.find(m=>m.isDefault)??visible[0];
     if(!chosen)throw Error('This ChatGPT account has no available Codex models.');
     const levels=chosen.supportedReasoningEfforts?.map(x=>x.reasoningEffort);
-    return {model:chosen.model,effort:levels?.length&&!levels.includes('low')?chosen.defaultReasoningEffort:'low'};
+    return {model:chosen.model,effort:levels?.includes('medium')?'medium':levels?.length&&!levels.includes('low')?chosen.defaultReasoningEffort:'low'};
 }

@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {toolsPipe} from './bridge.mjs';
 import {selectModel} from './account.mjs';
 
-export function threadClient({exe,cwd,env,model,disabled,instructions,playerContext,filename,tools,hearing,state,alerts,onUsage,onAutomatic,launch=spawn}){
+export function threadClient({exe,cwd,env,model,disabled,instructions,playerContext,filename,tools,hearing,state,alerts,onUsage,onAutomatic,onAutomaticPhase,launch=spawn}){
     let effort,child,threadId,pending=0,turn,booting,closed=false;
     const requests=new Map(),queue=[];
     function heard(via){
@@ -44,7 +44,13 @@ export function threadClient({exe,cwd,env,model,disabled,instructions,playerCont
             write({id,method,params});
         });
     }
+    function automaticPhase(active){
+        if(!turn||turn.job.kind==='compact'||!!turn.autoActive===active)return;
+        turn.autoActive=active;
+        onAutomaticPhase?.(active);
+    }
     function reset(err){
+        automaticPhase(false);
         const prior=child;
         child=null;threadId=null;booting=null;
         prior?.kill();
@@ -92,7 +98,7 @@ export function threadClient({exe,cwd,env,model,disabled,instructions,playerCont
         }
         const p=msg.params;
         if(!turn||p?.threadId!==threadId)return;
-        if(msg.method==='turn/started'){turn.id=p.turn.id;turn.progress=Date.now();steer();return;}
+        if(msg.method==='turn/started'){turn.id=p.turn.id;turn.progress=Date.now();if(turn.cancelled)stopTurn(turn);else steer();return;}
         if(p.turnId&&p.turnId!==turn.id)return;
         if(!turn.cancelled&&p.turnId&&msg.method.startsWith('item/')){
             turn.progress=Date.now();
@@ -100,14 +106,18 @@ export function threadClient({exe,cwd,env,model,disabled,instructions,playerCont
         if(msg.method==='thread/tokenUsage/updated'&&turn.job.kind!=='compact'&&!turn.cancelled){
             onUsage?.(p.tokenUsage);
         }
+        if(msg.method==='item/started'&&p.item?.type==='contextCompaction')automaticPhase(true);
         if(msg.method==='item/completed'&&p.item.type==='contextCompaction'){
+            automaticPhase(false);
             turn.compacted=true;
             if(turn.job.kind!=='compact'){
                 console.log('CEM_COMPACT automatic');
+                if(queue[0]?.kind==='compact'&&queue[0].data?.bed)queue.shift().resolve(true);
                 onAutomatic?.();
             }
         }
         if(msg.method!=='turn/completed'||p.turn.id!==turn.id)return;
+        automaticPhase(false);
         const t=turn;turn=null;clearInterval(t.timer);
         const job=t.job;
         try{
@@ -214,10 +224,10 @@ export function threadClient({exe,cwd,env,model,disabled,instructions,playerCont
                 const additionalContext=playerContext?{cem_controls:{kind:'application',value:playerContext}}:undefined;
                 const r=await sendInput('turn/start',{threadId,model,effort,additionalContext},job);
                 console.log('CEM_STARTED',job.kind,model,'effort='+effort);
-                if(turn===t){t.id=r.turn.id;steer();}
+                if(turn===t){t.id=r.turn.id;if(t.cancelled)stopTurn(t);else steer();}
             }
         }catch(e){
-            if(turn===t){clearInterval(t.timer);turn=null;t.job.reject(e);void pump();}
+            if(turn===t){automaticPhase(false);clearInterval(t.timer);turn=null;t.job.reject(e);void pump();}
         }
     }
     function submit(kind,data,scope){
@@ -225,19 +235,29 @@ export function threadClient({exe,cwd,env,model,disabled,instructions,playerCont
             if(closed){reject(Error('Thread closed'));return;}
             const j={kind,data,scope,resolve,reject,abort:new AbortController(),id:randomUUID().slice(0,8)};
             j.queuedAt=Date.now();
-            queue.push(j);
+            if(kind==='compact'&&data?.bed){
+                // A planner turn can span the entire night. Yield it now,
+                // preserving pending messages and waiting for turn/completed.
+                queue.unshift(j);
+                if(turn&&turn.job.kind!=='compact')stopTurn(turn);
+            }else queue.push(j);
             void pump();
         });
     }
+    function stopTurn(t){
+        t.cancelled=true;t.job.abort.abort();
+        if(t.id&&!t.interruptSent){
+            t.interruptSent=true;
+            request('turn/interrupt',{threadId,turnId:t.id}).catch(()=>{});
+        }
+    }
     function interrupt(){
         for(const j of queue.splice(0))j.resolve();
-        if(turn&&turn.job.kind!=='compact'){
-            turn.cancelled=true;turn.job.abort.abort();
-            if(turn.id)request('turn/interrupt',{threadId,turnId:turn.id}).catch(()=>{});
-        }
+        if(turn&&turn.job.kind!=='compact')stopTurn(turn);
     }
     async function close(){
         if(closed)return;
+        automaticPhase(false);
         closed=true;interrupt();port.close();
         const p=child;
         if(!p)return;

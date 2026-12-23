@@ -1,4 +1,5 @@
 import {guide} from './guide.mjs';
+import {triggers} from './reflexes.mjs';
 import {installScreens,mapView} from './screens.mjs';
 import {starters} from './starters.mjs';
 import fs from 'node:fs';
@@ -18,20 +19,22 @@ const lifetime={name:str,scope:{type:'string',enum:['project','persistent','once
 const specs=[
     def('sense','Check now without subscribing. entity_near uses distance in any direction. visible_block tests exposed blocks in any direction, including through glass. crosshair checks the first block aimed at. Use exact registry names or hostile for hostile entities.',criteria),
     def('watches','List active watches, scope and most recent matches. No subscription changes.'),
+    action('on_event','Install or replace one persistent local reaction. handler is a saved skill name (follows edits) or an async JS body using args.event. idle waits for free movement, interrupt preempts a normal or idle job. Radius is for itemsNearby only, otherwise use 8. See game_api reactions. Remove with unwatch.',{name:str,event:{type:'string',enum:triggers},handler:str,policy:{type:'string',enum:['idle','interrupt']},radius:criteria.radius},true),
     action('watch','Set or replace a local watch. Choose a name, targets and range. Fires on new encounters. Project watches last for this goal, persistent ones span goals and reconnects, once expires after a match. Reason is a reminder, never an automatic action.',{...lifetime,...criteria}),
     action('watch_skill','Run a named read-only predicate skill locally every four seconds. Return false or null until triggered, then true or compact evidence. Pinned to this version until replaced. args_json is a JSON object string. Same scopes as watch.',{...lifetime,skill:str,args_json:str}),
     action('react','Bind a saved skill to an existing watch. The pinned version runs locally on new matches with args.event.matches. idle skips a busy body, interrupt can take over a normal job, notify detaches the skill. Rebind after editing. For optional defense use an entity_near watch on hostile and bind selfDefense.',{name:str,skill:str,policy:{type:'string',enum:['idle','interrupt','notify']},args_json:str},true),
     action('unwatch','Remove a watch by name.',{name:str}),
     def('read_world','Read current facts. players gives live positions and dimensions of all online friends. Null means unavailable.',{fields:{type:'array',items:{type:'string',enum:Object.keys(fields)},minItems:1}}),
-    def('game_api','Search script controls by keyword or topic. Empty query lists topics and editable starter skills.',{query:str}),
+    def('game_api','Search controls by keyword or topic. Query scripts for the full JavaScript reference. Empty query lists topics and editable starter skills.',{query:str}),
     def('read_map','See the filled map currently held in your main hand, with terrain and markers.'),
-    def('look','Render your first-person view now, with numbered entities, visible materials and center block. Does not turn your head.'),
+    def('look','Render your first-person view now, with visible materials, center block and a view_id for visual comparison. Does not turn your head.'),
+    def('compare_view','See one of your last eight views alongside a fresh view. Images are ordered earlier, then current. Pass a view_id returned by look.',{view_id:str}),
     def('survey','Read-only async JS function BODY. You have world, bot and use. Return a compact value. Independent surveys can run together during movement. No movement or skills inside a survey.',{code:str}),
     def('job','Inspect the current project, running job, progress and last result immediately. Completion arrives automatically. Do not poll.'),
     def('skills','List saved scripts with id="" or get a named script by name or ID.',{id:str}),
     def('recall','Search your journal. Empty query for recent memories.',{query:str}),
     action('say','Speak near a player or send public chat. Choose the channel. player is a nearby listener for positional voice, empty for chat. Audio plays in the background.',{text:str,channel:{type:'string',enum:['voice','chat']},player:str}),
-    action('compact_memory','Only when memoryBreak is due and you have reached shelter. This announces the break when there is an audience (briefly mention needing to compact), saves a factual note on where to resume, then compacts after this turn. Stay logged in. Finish your turn immediately. Announcement up to 180 characters, note up to 240.',{announcement:str,note:str}),
+    action('compact_memory','For a due memoryBreak in shelter without a bed. Clicking an Overworld bed already compacts automatically. This announces the break when there is an audience (briefly mention needing to compact), saves a factual note on where to resume, then compacts after this turn. Stay logged in. Finish your turn immediately. Announcement up to 180 characters, note up to 240.',{announcement:str,note:str}),
     action('project','Save a goal in your own words. Optional for movement or scripts.',{goal:str}),
     action('approach','Walk to a player in this dimension, adjusting the destination until in range. Ends on arrival. Returns a background job ID.',{player:str,radius:num}),
     action('navigate','Default for walking to a destination. Choose absolute x,y,z at foot level and radius 0..16 (usually 2). Remembered and offscreen targets are valid. Returns a background job ID and reports completion or blockage. Walks without digging or building.',{x:num,y:num,z:num,radius:num}),
@@ -64,14 +67,16 @@ export function skillBook(dir){
         },
         read(id){
             if(id)return items.find(x=>x.id===id||x.name===id)??starters.find(x=>x.id===id||x.name===id)??{error:'No such script'};
-            return [...starters.filter(s=>!items.some(i=>i.name===s.name)),...items].map(({id,name,version,label})=>({id,name,version,label})).slice(0,50);
+            const latest=new Map();
+            for(const entry of [...items,...starters])if(entry.name&&!latest.has(entry.name))latest.set(entry.name,entry);
+            return [...latest.values(),...items.filter(x=>!x.name).slice(0,25)].map(({id,name,version,label})=>({id,name,version,label}));
         }
     };
 }
 export function gameTools(bot,job,book,effect,watches,scan=survey,recall=()=>({})){
     installScreens(bot);
     const view=camera(bot);
-    const pending=[],shutdown=new AbortController();
+    const pending=[],shutdown=new AbortController(),frames=new Map();
     let active=0;
     // A queue only for expensive QuickJS reads. Speech, controls, light
     // reads and the camera never join this queue.
@@ -92,6 +97,7 @@ export function gameTools(bot,job,book,effect,watches,scan=survey,recall=()=>({}
         return new Promise((resolve,reject)=>{pending.push({code,signal,resolve,reject});drain();});
     }
     function close(){
+        frames.clear();
         shutdown.abort();
         for(const item of pending.splice(0))item.reject(Error('Survey cancelled'));
         view.close();
@@ -108,11 +114,18 @@ export function gameTools(bot,job,book,effect,watches,scan=survey,recall=()=>({}
             case 'watches':data=watches.list();break;
             case 'game_api':data=guide(args.query);break;
             case 'read_map':turn.inspected=Date.now();return mapView(bot);
-            case 'look':{
+            case 'compare_view':case 'look':{
+                const previous=name==='compare_view'?frames.get(args.view_id):null;
+                if(name==='compare_view'&&!previous)throw Error('View expired. Recent views: '+[...frames.keys()].join(', '));
                 const frame=await view.look();
-                if(turn.abort.signal.aborted)throw Error('Event ended');
+                if(turn.abort.signal.aborted||shutdown.signal.aborted)throw Error('Event ended');
                 turn.inspected=Math.max(turn.inspected||0,frame.data.capturedAt);
-                return {...frame};
+                const view_id=randomUUID().slice(0,8);
+                frames.set(view_id,frame);
+                if(frames.size>8)frames.delete(frames.keys().next().value);
+                const earlier=previous&&{view_id:args.view_id,capturedAt:previous.data.capturedAt,
+                    position:previous.data.position,dimension:previous.data.dimension,yaw:previous.data.yaw,pitch:previous.data.pitch};
+                return {png:frame.png,previousPng:previous?.png,data:{view_id,earlier,...frame.data}};
             }
             case 'read_world':data=readFields(bot,args.fields);turn.inspected=Date.now();break;
             case 'survey':

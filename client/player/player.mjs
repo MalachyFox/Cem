@@ -9,6 +9,7 @@ import {checkLogin,createMind} from './mind.mjs';
 import {saveState,skillBook} from './tools.mjs';
 import {body} from './body.mjs';
 import {watchManager} from './watches.mjs';
+import {starterReactions} from './reflexes.mjs';
 import {hearing} from './hearing.mjs';
 import {signals} from './signals.mjs';
 import {roster} from './companions.mjs';
@@ -49,7 +50,8 @@ const voice=process.env.CEM_SHARED_VOICE?sharedVoice(callbacks,close):
 
 const dir=path.resolve(process.env.CEM_DATA,self),saveFile=dir+'/projects.json';
 fs.mkdirSync(dir,{recursive:true});
-let life=fs.existsSync(saveFile)?JSON.parse(fs.readFileSync(saveFile,'utf8')):{paused:false,request:null,independent:null,memories:[]};
+const fresh=!fs.existsSync(saveFile);
+const life=fresh?{paused:false,request:null,independent:null,memories:[]}:JSON.parse(fs.readFileSync(saveFile,'utf8'));
 const save=()=>saveState(saveFile,life);
 const current=()=>life.request||life.independent;
 let ready=false,mind,motor,thinking=false,conversations=0,stopPending=false,revision=0,next=Infinity,errors=0;
@@ -96,6 +98,7 @@ function changed(job){
 }
 function finished(job,entry){
     if(!ready)return;
+    monitors.finished(job,entry);
     ++revision;
     result(job.project,entry);
     schedule();
@@ -149,9 +152,9 @@ async function effect(name,args,turn){
     if(ctx&&!here(ctx.user))throw Error('Speaker left the game');
     if(name==='say')return directSpeech(args,turn);
     if(life.paused)throw Error('Paused by host. Only the host can resume.');
-    if(name==='react'||name==='unwatch'){
+    if(name==='react'||name==='unwatch'||name==='on_event'){
         const stopped=motor.get()?.reaction===args.name;
-        const status=name==='react'?monitors.bind(args):monitors.remove(args.name);
+        const status=name==='on_event'?monitors.subscribe(args):name==='react'?monitors.bind(args):monitors.remove(args.name);
         if(stopped)await motor.stop();
         alerts.removeWatch(args.name);
         return status;
@@ -249,13 +252,17 @@ agent.handleMessage=async function(user,text,spoken=false,audioAt){
 agent.startEvents=function(){
     const senses=installPerception(this.bot,dir,{allow_xray:process.env.CEM_ALLOW_XRAY==='true'}),restore=guardPlacement(this.bot);
     gesture=speakingLook(this.bot,null,()=>!ready||stopPending||life.paused||motor.get()!=null||!agent.isIdle());
-    // Combat is a chosen script. Environmental rescue and getting unstuck remain available.
+    // Editable reactions handle combat and pickups. Keep environmental rescue available.
     for(const mode of ['self_defense','aggression','hunting','cowardice','idle_staring','item_collecting','torch_placing','door_closing','elbow_room'])
         this.bot.modes?.setOn(mode,false);
     library=skillBook(dir);
+    if(fresh&&!life.watches){
+        life.watches=starterReactions(library);
+        save();
+    }
     locations=this.bot.playerLocations=roster(this.bot);
     motor=body(agent,library,changed,finished);
-    monitors=watchManager({bot:this.bot,life,current,library,save,wake,onReaction(binding,event,valid){
+    monitors=watchManager({bot:this.bot,life,current,library,save,wake,available:()=>ready&&!stopPending,onReaction(binding,event,valid){
         const allowed=()=>ready&&!stopPending&&valid();
         return motor.react(binding,event,allowed,player,job=>{
             result(job.project,{action:job.label,id:job.id,interrupted:true,checkpoint:job.checkpoint,
@@ -274,7 +281,8 @@ agent.startEvents=function(){
     for(const g of [life.request,life.independent]){
         if(g?.running)result(g,{action:g.running,result:'Interrupted by reconnect. Inspect actual progress before continuing.',checkpoint:g.progress,interrupted:true});
     }
-    if(current())wake({resumed:current().goal,note:current().note||undefined});
+    const subscriptions=monitors.list().map(w=>({name:w.name,event:w.event??w.kind,skill:w.reaction?.skill,policy:w.reaction?.policy??'notify'}));
+    wake({subscriptions,resumed:current()?.goal,note:current()?.note||undefined});
     ready=true;schedule();
     console.log(self+' joined the world. Connecting to Codex...');
     void mind.start().then(()=>console.log(self+' is ready.',life.paused?'Paused. Use !resume in chat.':'')).catch(e=>{

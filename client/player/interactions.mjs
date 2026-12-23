@@ -4,10 +4,10 @@ import {isHostile} from '../game/src/agent/library/mobs.js';
 import {installRiding,drive,dismount,isBoat} from './riding.mjs';
 
 export const interactionOps={
-    inspect:'i',held:'',vehicle:'',approach:'id',wear:'sh',unequip:'h',
+    inspect:'i',held:'',offhand:'',vehicle:'',approach:'id',wear:'sh',unequip:'h',
     attack:'i',interact:'i',mount:'i',dismount:'',drive:'kn',activateBlock:'xxxs',place:'xxxssb',dig:'xxx'
 };
-export const interactionReads=['inspect','held','vehicle'];
+export const interactionReads=['inspect','held','offhand','vehicle'];
 const item=i=>i?{name:i.name,slot:i.slot,count:i.count,durabilityUsed:i.durabilityUsed}:null;
 const keys=(bot,e)=>bot.registry.entitiesByName[e.name]?.metadataKeys??[];
 const value=(bot,e,k)=>e.metadata?.[keys(bot,e).indexOf(k)];
@@ -22,6 +22,7 @@ export function inspect(bot,e,detail=true){
     const get=k=>value(bot,e,k),mob=isMob(bot,e),flags=get('flags'),wool=get('wool');
     const out={id:e.id,name:e.name,username:e.username,position:e.position,type:e.type,
         distance:Math.round(bot.entity.position.distanceTo(e.position)*100)/100};
+    if(e.name==='item')out.stack=item(e.getDroppedItem?.());
     if(mob){
         out.health=get('health');
         if(keys(bot,e).includes('baby'))out.baby=!!get('baby');
@@ -134,6 +135,7 @@ async function press(bot,e,method){
 export async function interactCall(bot,method,[x,y,z,side,half,offhand]){
     switch(method){
         case 'held':return item(bot.heldItem);
+        case 'offhand':return item(bot.inventory.slots[45]);
         case 'vehicle':return inspect(bot,bot.vehicle);
         case 'inspect':return inspect(bot,bot.entities[x]);
         case 'approach':return approach(bot,resolve(bot,x),y);

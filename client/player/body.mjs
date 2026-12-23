@@ -19,7 +19,7 @@ function command(d,user,bot){
 export function body(agent,book,onChange,onFinish){
     let active;
     const get=()=>active;
-    const describe=()=>active?{id:active.id,label:active.label,elapsedSeconds:Math.round((Date.now()-active.start)/1000),
+    const describe=()=>active?{id:active.id,label:active.label,reaction:active.reaction,elapsedSeconds:Math.round((Date.now()-active.start)/1000),
         checkpoint:active.checkpoint,lastEffect:String(agent.bot.output||'').slice(-340)}:null;
     async function execute(job,op,user){
         let result='',failed=false,interrupted=false;
@@ -53,9 +53,9 @@ export function body(agent,book,onChange,onFinish){
         onFinish(job,{action:job.label,id:job.id,result,interrupted,failed,checkpoint:job.checkpoint,skill});
     }
     function start(d,user,project){
-        if(active||!agent.isIdle())throw Error('Body busy');
+        if(active||changing&&!d.reaction||!agent.isIdle())throw Error('Body busy');
         const op=command(d,user,agent.bot);
-        const job=active={id:randomUUID().slice(0,8),label:op.label,start:Date.now(),project,reaction:d.reaction};
+        const job=active={id:randomUUID().slice(0,8),label:op.label,start:Date.now(),project,reaction:d.reaction,policy:d.policy};
         onChange(job);
         console.log('CEM_JOB_START',job.id,op.cmd?.commandName||(op.target?'navigate':'newAction'));
         void execute(job,op,user).catch(e=>console.error('Job completion:',e.message));
@@ -71,7 +71,9 @@ export function body(agent,book,onChange,onFinish){
     }
     let changing=false;
     async function react(binding,event,valid,user,onInterrupted){
-        if(changing||active?.reaction||!valid())return 'busy or expired';
+        // An urgent handler can take over a background pickup, but never
+        // restart a running urgent handler with every blow.
+        if(changing||active?.reaction&&active.policy!=='idle'||!valid())return 'busy or expired';
         const skill=book.read(binding.version);
         if(!skill?.code)throw Error('Saved reaction unavailable');
         if(active&&binding.policy!=='interrupt'||!active&&!agent.isIdle())return 'busy';
@@ -84,7 +86,7 @@ export function body(agent,book,onChange,onFinish){
                 if(!valid())return 'cancelled';
             }
             if(active||!agent.isIdle())return 'busy';
-            const id=start({action:'run',reaction:event.watch,params:{
+            const id=start({action:'run',reaction:event.watch,policy:binding.policy,params:{
                 prompt:event.watch+' / '+binding.skill,code:skill.code,args:{...binding.args,event}
             }},user,null);
             return {id,skill:binding.skill};

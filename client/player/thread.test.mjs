@@ -12,7 +12,7 @@ import {signals} from './signals.mjs';
 async function fixture(t,hooks={}){
     t.mock.timers.enable({apis:['setInterval','Date'],now:1000000});
     const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'cem-clock-')),filename=path.join(cwd,'thread.json');
-    const model='gpt-6.3-astra',s={current:{running:null}},sent=[];
+    const model='gpt-6.3-astra',s={current:{running:null}},sent=[],methods=[];
     let sounds,controls;
     const hearing={pending:()=>!!sounds,take:()=>{const value=sounds;sounds=undefined;return value;}};
     const proc=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),exitCode:0});
@@ -23,6 +23,7 @@ async function fixture(t,hooks={}){
     proc.kill=()=>{proc.killed=true;};
     proc.stdin.on('data',chunk=>{
         const {method,id,params}=JSON.parse(String(chunk));
+        methods.push(method);
         if(id==null)return;
         if(method==='thread/start')assert.equal(params.config.model_reasoning_effort,'low');
         if(method==='turn/start')assert.equal(params.effort,'low');
@@ -42,8 +43,21 @@ async function fixture(t,hooks={}){
     const done=client.submit('planner',{});
     await flush();
     assert.deepEqual(controls,{cem_controls:{kind:'application',value:'Current controls'}});
-    return {client,done,finish,s,proc,sent,heartbeat,alerts,emit,sound:()=>{sounds=[{sound:'block.chest.open'}];},advance:n=>t.mock.timers.tick(n)};
+    return {client,done,finish,s,proc,sent,methods,heartbeat,alerts,emit,sound:()=>{sounds=[{sound:'block.chest.open'}];},advance:n=>t.mock.timers.tick(n)};
 }
+test('bed yields a long planner turn, compacts first, then delivers waiting conversation',async t=>{
+    const f=await fixture(t);
+    const compact=f.client.submit('compact',{bed:true});
+    const next=f.client.submit('conversation',{message:'morning'});
+    await flush();assert.equal(f.methods.at(-1),'turn/interrupt');
+    f.emit('turn/completed',{turn:{id:'live',status:'interrupted'}});
+    assert.equal(await f.done,undefined);await flush();
+    assert.equal(f.methods.at(-1),'thread/compact/start');
+    f.emit('turn/started',{turn:{id:'live'}});
+    f.emit('item/completed',{item:{type:'contextCompaction'}});
+    f.finish();assert.equal(await compact,true);await flush();
+    assert.equal(f.methods.at(-1),'turn/start');f.finish();await next;
+});
 test('ambient noise cannot redirect a turn, job completion arrives once without a poll',async t=>{
     const f=await fixture(t);
     f.s.current.running={id:'build'};
@@ -124,14 +138,23 @@ test('voice and chat stream in order with no attention flags, including unaddres
 });
 
 test('live context reports and automatic compaction reach the active companion only',async t=>{
-    const usage=[];let automatic=0;
-    const f=await fixture(t,{onUsage:u=>usage.push(u),onAutomatic:()=>automatic++});
+    const usage=[],phases=[];let automatic=0;
+    const f=await fixture(t,{onUsage:u=>usage.push(u),onAutomatic:()=>automatic++,onAutomaticPhase:v=>phases.push(v)});
     const tokenUsage={last:{totalTokens:80000},modelContextWindow:100000};
     f.emit('thread/tokenUsage/updated',{threadId:'other',tokenUsage});
     f.emit('thread/tokenUsage/updated',{tokenUsage});
+    f.emit('item/started',{threadId:'other',item:{type:'contextCompaction'}});
+    f.emit('item/started',{turnId:'old',item:{type:'contextCompaction'}});
+    await flush();assert.deepEqual(phases,[]);
+    f.emit('item/started',{item:{type:'contextCompaction'}});
+    await flush();assert.deepEqual(phases,[true]);
     f.emit('item/completed',{item:{type:'contextCompaction'}});
     await flush();
     assert.deepEqual(usage,[tokenUsage]);
     assert.equal(automatic,1);
+    assert.deepEqual(phases,[true,false]);
+    f.emit('item/started',{item:{type:'contextCompaction'}});
     f.finish();await f.done;
+    assert.deepEqual(phases,[true,false,true,false]);
+    assert.equal(automatic,1);
 });

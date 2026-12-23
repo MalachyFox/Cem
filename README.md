@@ -70,7 +70,11 @@ Stand near Cem and ask him what he wants to build. Voice is positional within 24
 
 With several companions, the host’s text controls apply to all of them. Address a particular companion by name in normal conversation. Voice is shared by one Windows host, with a separate in-game source per speaker. The other companions hear a line only when nearby. Each can choose when to respond.
 
-After sleeping, completing many turns or approaching the context limit, a companion can seek shelter, announce a memory break and leave a note for when play resumes. Automatic compaction can still happen first.
+### How Cem plays in the current source
+
+Cem prefers medium reasoning when the model supports it. He can compare two recent first-person views, write reusable scripts and attach them to game events. A new companion starts with two editable reactions. `counter` can interrupt a job to defend against a mob that just hit him. `gatherDrops` looks for loose items within 10 blocks while idle, including items other players drop. You can ask Cem to change or remove either reaction. Existing profiles keep their own settings.
+
+Clicking an Overworld bed starts a memory break immediately, even in daylight. Cem stays in the world and can still take damage. When a break is due away from a bed, he can find shelter and take it manually. Codex can also compact automatically. After a break, Cem gets a short record of recent events to reflect on.
 
 Pausing work leaves communication connected. Close the host to stop listening and Codex activity. The host stores Cem’s journal, project state, scripts and thread reference in `.cem/worlds`, separately for each paired server and companion. A server keeps the same identity if you replace only its world. Use a fresh server folder for a fresh Cem.
 

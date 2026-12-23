@@ -39,6 +39,41 @@ starter('hunt','{id,weapon?,hits?} Pursue one mob. Stop if lost, tamed or dead. 
 starter('selfDefense','{radius?} Defend against nearby hostiles using the combat helper. Can be replaced.',async()=>{
     return await skills.defendSelf(bot,args.radius??8);
 });
+starter('counter','{event} Respond to a mob that hit me. Close combat or shield, no blind pursuit.',async()=>{
+    const source=args.event?.attacker;
+    if(!source)return {noSource:true};
+    const target=()=>bot.inspect(source.id);
+    const valid=e=>e&&e.name===source.name&&e.type!=='player'&&!e.username&&!e.tamed&&e.health>0&&bot.health>0;
+    const first=target();
+    if(!valid(first))return {ignored:source.name};
+    const bag=bot.inventory.items();
+    const weapons=bag.filter(i=>/_(sword|axe)$/.test(i.name)||i.name==='trident');
+    const rank=i=>({wooden:1,golden:1,stone:2,iron:3,diamond:4,netherite:5,trident:3}[i.name.split('_')[0]]||0)+(i.name.endsWith('sword')?.5:0);
+    const weapon=weapons.sort((a,b)=>rank(b)-rank(a))[0];
+    if(weapon&&weapon.name!==bot.heldItem?.name)await bot.equip(weapon.name);
+    let swings=0,blocked=false;
+    for(let i=0;i<6;i++){
+        const e=target();
+        if(!valid(e))break;
+        if(e.distance>3.25||e.name==='creeper'){
+            if(!bot.vehicle&&(bot.offhand?.name==='shield'||bag.some(i=>i.name==='shield'))){
+                if(bot.offhand?.name!=='shield')await bot.equip('shield','off-hand');
+                await bot.lookAt({...e.position,y:e.position.y+e.height*.65});
+                bot.activateItem(true);
+                try{await bot.waitForTicks(22);blocked=true;}finally{bot.deactivateItem();}
+            }
+            break;
+        }
+        try{await bot.attack(e);swings++;}catch{break;}
+        await bot.waitForTicks(bot.heldItem?.name.endsWith('_axe')?22:13);
+    }
+    return {source:source.name,swings,blocked,remaining:target()?.health};
+});
+starter('gatherDrops','{radius?} Gather reachable drops near here, returning inventory gains and leftovers.',async()=>{
+    if(bot.vehicle||bot.status().oxygen<7)return {skipped:'mounted or low air'};
+    if(world.getNearbyEntities(bot,6).some(e=>e.hostile))return {skipped:'threat nearby'};
+    return await skills.collectDrops(bot,args.radius??args.event?.radius??12);
+});
 starter('fish','{point:{x,y,z},timeout?} Cast once toward water and report inventory gains.',async()=>{
     await bot.equip('fishing_rod');
     await bot.lookAt(args.point);
