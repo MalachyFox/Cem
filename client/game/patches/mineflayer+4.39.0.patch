@@ -49,6 +49,34 @@ index 5ae5552..a545a4f 100644
      const creative = bot.game.gameMode === 'creative'
      return block.digTime(
        type,
+diff --git a/node_modules/mineflayer/lib/plugins/entities.js b/node_modules/mineflayer/lib/plugins/entities.js
+--- a/node_modules/mineflayer/lib/plugins/entities.js
++++ b/node_modules/mineflayer/lib/plugins/entities.js
+@@ -36,2 +36,10 @@
+   const Item = require('prismarine-item')(bot.version)
++  // lpVec3 is already decoded in blocks per tick. Only legacy short
++  // vectors use units of 1/8000 of a block per tick.
++  const packets = bot.registry.protocol.play.toClient.types
++  const velocityDecoder = name => packets[name]?.[1]?.some(field => field.name === 'velocity' && field.type === 'lpVec3')
++    ? velocity => velocity
++    : conv.fromNotchVelocity
++  const spawnVelocity = velocityDecoder('packet_spawn_entity')
++  const updateVelocity = velocityDecoder('packet_entity_velocity')
+   const ChatMessage = require('prismarine-chat')(bot.registry)
+@@ -234,3 +242,3 @@
+     if (packet.velocity) {
+-      entity.velocity.update(conv.fromNotchVelocity(new Vec3(packet.velocity.x, packet.velocity.y, packet.velocity.z)))
++      entity.velocity.update(spawnVelocity(packet.velocity))
+     }
+@@ -285,6 +293,4 @@
+   bot._client.on('entity_velocity', (packet) => {
+-    // entity velocity
+-    const entity = fetchEntity(packet.entityId)
+-    const notchVel = new Vec3(packet.velocity.x, packet.velocity.y, packet.velocity.z)
+-    entity.velocity.update(conv.fromNotchVelocity(notchVel))
++    const entity = fetchEntity(packet.entityId)
++    entity.velocity.update(updateVelocity(packet.velocity))
+   })
 diff --git a/node_modules/mineflayer/lib/plugins/inventory.js b/node_modules/mineflayer/lib/plugins/inventory.js
 index bab0eef..79287d3 100644
 --- a/node_modules/mineflayer/lib/plugins/inventory.js
