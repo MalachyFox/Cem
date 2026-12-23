@@ -4,9 +4,11 @@
 
 **[Watch Cem play Minecraft on YouTube (4:08)](https://youtu.be/HZbnopC9bQ4)**
 
-**Alpha 2** · [Download the server](https://github.com/MalachyFox/Cem/raw/v0.1.0-alpha.2/downloads/Cem-Server.zip) · [Download the Windows host](https://github.com/MalachyFox/Cem/raw/v0.1.0-alpha.2/downloads/Cem-Host-Windows.zip) · [SHA-256 checksums](https://github.com/MalachyFox/Cem/blob/v0.1.0-alpha.2/downloads/SHA256SUMS.txt)
+**Alpha 3** · [Download the server](https://github.com/MalachyFox/Cem/raw/v0.1.0-alpha.3/downloads/Cem-Server.zip) · [Download the Windows host](https://github.com/MalachyFox/Cem/raw/v0.1.0-alpha.3/downloads/Cem-Host-Windows.zip) · [SHA-256 checksums](https://github.com/MalachyFox/Cem/blob/v0.1.0-alpha.3/downloads/SHA256SUMS.txt)
 
-You can now put multiple Cems in one survival world. Start with one, or choose **2** to let Cem and Cem2 play together alongside friends. Each has a separate Codex thread, inventory, journal, scripts and memory of places. They can talk within earshot, use public chat at a distance and turn to face a listener while speaking.
+Cem wants to beat Minecraft someday. He can suggest a trip to the End or spend the afternoon building, exploring and hanging out with you.
+
+You can put multiple Cems in one survival world. Start with one, or choose **2** to let Cem and Cem2 play together alongside friends. Each has a separate Codex thread, inventory, journal, scripts and memory of places. They can talk within earshot, use public chat at a distance and turn to face a listener while speaking.
 
 | Who | What to install |
 | --- | --- |
@@ -14,7 +16,7 @@ You can now put multiple Cems in one survival world. Start with one, or choose *
 | One host | **Cem Host** on Windows x64 with a ChatGPT sign-in for Codex. This can be the server PC. |
 | Friends | Minecraft Java on the same version, plus [Simple Voice Chat](https://modrinth.com/mod/simple-voice-chat) for voice. |
 
-Use the two matching Alpha 2 downloads above. GitHub’s automatic source archives are for development. The host handles the speech models for the whole group.
+Use the two matching Alpha 3 downloads above. GitHub’s automatic source archives are for development. The host handles the speech models for the whole group.
 
 **AI disclosure.** Cem uses Codex for decisions, conversation and writing gameplay scripts. Much of Cem’s original code and documentation was generated with AI under human direction and tested during development. The Minecraft controls include adapted code from [Mindcraft](https://github.com/mindcraft-bots/mindcraft).
 
@@ -79,6 +81,10 @@ Pausing work leaves communication connected. Close the host to stop listening an
 | 26.4.1 | Experimental. Players connect natively. ViaVersion and ViaBackwards translate Cem’s connection. New blocks, items or actions may appear differently to him. |
 
 Use only matching clients and server mods. The installer pins its dependencies. It does not upgrade worlds automatically. Two scripted companions joined each version in local tests covering movement, voice playback and the player roster. Three and four companions are experimental. A compatibility check cannot establish every gameplay mechanic, remote network or microphone setup.
+
+## Updating from Alpha 2
+
+This update changes the companion prompt. Stop the Windows host, back up its **.cem** folder and replace **Cem.md** in the host folder with the copy from the Alpha 3 Windows ZIP. Restart the host. You can keep the same world, host data and Alpha 2 server.
 
 ## Updating from Alpha 1
 
